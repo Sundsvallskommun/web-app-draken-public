@@ -34,7 +34,7 @@ export const getCategoryCodeOptions = (schema: RJSFSchema | null): CategoryCodeO
 
 export type ServingHoursSlot = 'indoorPublic' | 'outdoorPublic' | 'indoorPrivate' | 'outdoorPrivate' | 'single';
 
-type CategoryCodeOption = {
+export type CategoryCodeOption = {
   group: string;
   title: string;
   value: string;

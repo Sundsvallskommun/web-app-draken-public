@@ -5,6 +5,7 @@ import {
   BEVERAGES,
   BEVERAGES_LABEL_KEY,
   CATEGORY_CODE_LABEL_KEY,
+  type CategoryCodeOption,
   type DecisionScope,
   getCategoryCodeOptions,
   isHalfFilled,
@@ -24,6 +25,41 @@ const ScopeBlock: FC<{ id: string; heading: string; children: ReactNode }> = ({ 
       <p className="text-small text-dark-secondary m-0">{t('common:decision.scope.help')}</p>
       {children}
     </div>
+  );
+};
+
+/**
+ * The category code the permit is granted under, as the decision schema's own list of them offers it. The list is
+ * all there is to pick from: the schema the process writes the permit against takes one to three digits and
+ * nothing else, so free text would have the permit refused.
+ */
+const DecisionCategoryCodeField: FC<{
+  options: CategoryCodeOption[];
+  value: string;
+  onChange: (categoryCode: string) => void;
+  disabled: boolean;
+}> = ({ options, value, onChange, disabled }) => {
+  const { t } = useTranslation();
+
+  return (
+    <FormControl id="decision-category-code">
+      <FormLabel>{t(CATEGORY_CODE_LABEL_KEY)}</FormLabel>
+      <FormHelperText>{t('common:decision.scope.beverages.categoryCode.description')}</FormHelperText>
+      <Select
+        disabled={disabled}
+        className="mt-8 max-w-[28rem]"
+        data-cy="decision-category-code"
+        onChange={(chosen) => onChange(chosen.target.value)}
+        value={value}
+      >
+        <Select.Option value="">{t('common:decision.scope.beverages.categoryCode.defaultValue')}</Select.Option>
+        {options.map((option) => (
+          <Select.Option key={option.value} value={option.value}>
+            {`${option.value} - ${option.title}`}
+          </Select.Option>
+        ))}
+      </Select>
+    </FormControl>
   );
 };
 
@@ -63,27 +99,14 @@ export const DecisionBeveragesField: FC<{
         </Checkbox.Group>
       </FormControl>
 
-      <FormControl id="decision-category-code">
-        <FormLabel>{t(CATEGORY_CODE_LABEL_KEY)}</FormLabel>
-        <FormHelperText>{t('common:decision.scope.beverages.categoryCode.description')}</FormHelperText>
-        <Select
-          disabled={disabled}
-          className="mt-8 max-w-[28rem]"
-          onChange={(chosen) => onChangeCategoryCode(chosen.target.value)}
+      {categoryCodeOptions.length > 0 ? (
+        <DecisionCategoryCodeField
+          options={categoryCodeOptions}
           value={categoryCodeValue}
-        >
-          <Select.Option key="" value="">
-            {t('common:decision.scope.beverages.categoryCode.defaultValue')}
-          </Select.Option>
-          {categoryCodeOptions.map((cat) => {
-            return (
-              <Select.Option key={cat.value} value={cat.value}>
-                {`${cat.value} - ${cat.title}`}
-              </Select.Option>
-            );
-          })}
-        </Select>
-      </FormControl>
+          onChange={onChangeCategoryCode}
+          disabled={disabled}
+        />
+      ) : null}
     </ScopeBlock>
   );
 };

@@ -49,6 +49,7 @@ export const getLatestSchema = (
     });
 };
 
+/** A schema that is filled in by code rather than rendered as a form has no UI schema, so a 404 is an answer. */
 export const getUiSchema = (municipalityId: string, schemaId: string): Promise<ApiResponse<UiSchemaResponse>> => {
   const url = `${municipalityId}/schemas/${schemaId}/ui-schema`;
 
@@ -56,7 +57,9 @@ export const getUiSchema = (municipalityId: string, schemaId: string): Promise<A
     .get<ApiResponse<UiSchemaResponse>>(url)
     .then((res) => res.data)
     .catch((e) => {
-      console.error('Something went wrong when fetching UI schema for schemaId:', schemaId);
+      if (!isNotFound(e)) {
+        console.error('Something went wrong when fetching UI schema for schemaId:', schemaId);
+      }
       throw e;
     });
 };
