@@ -35,10 +35,19 @@ export const DecisionBeveragesField: FC<{
   categoryCodeValue: string;
   disabled: boolean;
   municipalityId: string;
-}> = ({ onChangeBeverages, beveragesValue, onChangeCategoryCode, categoryCodeValue, disabled, municipalityId }) => {
+  jsonParameterSchemaId: string | undefined;
+}> = ({
+  onChangeBeverages,
+  beveragesValue,
+  onChangeCategoryCode,
+  categoryCodeValue,
+  disabled,
+  municipalityId,
+  jsonParameterSchemaId,
+}) => {
   const { t } = useTranslation();
 
-  const { schema } = useJsonSchemaByName(municipalityId, ALCOHOL_DECISION_SCHEMA.name);
+  const { schema } = useJsonSchemaByName(municipalityId, ALCOHOL_DECISION_SCHEMA.name, jsonParameterSchemaId);
   const categoryCodeOptions = getCategoryCodeOptions(schema);
 
   return (

@@ -14,6 +14,7 @@ import {
   type DecisionOrigin,
   decisionRequiresClauses,
   savedDecisionJson,
+  savedDecisionSchemaId,
 } from '@supportmanagement/services/support-decision-parameters-service';
 import {
   type DecisionPremisesAddress,
@@ -265,6 +266,7 @@ export const SupportErrandDecisionTab: FC<{
                   categoryCodeValue={form.values.scope.categoryCode}
                   disabled={premisesReadOnly}
                   municipalityId={municipalityId}
+                  jsonParameterSchemaId={savedDecisionSchemaId(decision)}
                 />
               ) : undefined
             }

@@ -232,6 +232,14 @@ describe('a serving permit', () => {
     expect(bare.decision).not.toHaveProperty('executionDate');
     expect(JSON.stringify(bare)).not.toContain('""');
   });
+
+  test('the category code reaches the certificate, and an unchosen one as a blank', () => {
+    expect(parameters.categoryCode).toBe('21');
+    expect(sent('SERVERINGSTILLSTAND', { form: servingForm }).categoryCode).toBeUndefined();
+    expect(toCertificateParameters('SERVERINGSTILLSTAND', input({ form: servingForm }), DECISION).categoryCode).toBe(
+      ''
+    );
+  });
 });
 
 describe('the JSON of a serving permit', () => {
@@ -320,6 +328,21 @@ describe('the JSON of a serving permit', () => {
       savedDecisionJson({ jsonParameters: [{ key: 'aot_tobacco_decision', schemaId: 'x', value: saved }] })
     ).toEqual(saved);
     expect(savedDecisionJson({})).toBeUndefined();
+  });
+
+  test('carries the category code the handler chose, and leaves it out when none is chosen', () => {
+    expect(saved.categoryCode).toBe('21');
+
+    const withoutCode = json('SERVERINGSTILLSTAND', {
+      form: servingForm,
+      scope: { ...servingScope, categoryCode: '' },
+    });
+
+    expect(withoutCode).not.toHaveProperty('categoryCode');
+  });
+
+  test('a permit area that decides no serving type carries no category code', () => {
+    expect(json('TOBAKSFORSALJNING', { form: servingForm, scope: servingScope })).not.toHaveProperty('categoryCode');
   });
 });
 
