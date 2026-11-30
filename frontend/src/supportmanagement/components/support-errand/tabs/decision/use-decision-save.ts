@@ -27,6 +27,7 @@ import {
   outcomeLabel,
   saveSupportDecisionJsonParameter,
   type SupportDecision,
+  type SupportDecisionInput,
   supportDecisionOutcomesOf,
   supportDecisionWithoutBlanks,
   updateSupportDecision,
@@ -47,6 +48,8 @@ interface DecisionSaveInput {
   values: DecisionFormValues;
   /** True while the form holds anything the saved decision does not, so that there is something to write. */
   unsaved: boolean;
+  /** True while a field of the decision resource itself differs, which is what makes a write of it worth doing. */
+  decisionFieldsUnsaved: boolean;
   editable: boolean;
   permit: DecisionPermit;
   /** The premises the handler has settled on, written in the decision for the process to read. */
@@ -75,6 +78,7 @@ export const useDecisionSave = ({
   decision,
   values,
   unsaved,
+  decisionFieldsUnsaved,
   editable,
   permit,
   premisesToSend,
@@ -96,7 +100,17 @@ export const useDecisionSave = ({
   // Survives a failed JSON write, so that saving again updates the new decision instead of creating another.
   const createdId = useRef<string>(undefined);
   const saveLatest = useRef<() => Promise<boolean>>(undefined);
-  const saver = useCallback(() => saveLatest.current?.() ?? Promise.resolve(true), []);
+  /** Saving the errand can reach the saver again while the first write is still out; both calls get that write. */
+  const saveInFlight = useRef<Promise<boolean>>(undefined);
+  const saver = useCallback(() => {
+    if (saveInFlight.current) return saveInFlight.current;
+
+    const running = (saveLatest.current?.() ?? Promise.resolve(true)).finally(() => {
+      saveInFlight.current = undefined;
+    });
+    saveInFlight.current = running;
+    return running;
+  }, []);
   const writeJsonLatest = useRef<(decisionId: string) => Promise<SupportDecision | undefined>>(undefined);
   const fileDocumentLatest = useRef<() => Promise<unknown>>(undefined);
   const documentFiler = useCallback(() => fileDocumentLatest.current?.() ?? Promise.resolve(undefined), []);
@@ -194,6 +208,21 @@ export const useDecisionSave = ({
       : 'common:decision.permit_json_save_error';
   };
 
+  /**
+   * The decision resource, written only where a field of its own differs. What the permit says lives in the JSON
+   * parameter beside it, and writing the resource with nothing to change still spends the version the service
+   * locks on
+   */
+  const writeDecisionFields = async (
+    errandId: string,
+    existingId: string | undefined,
+    fields: SupportDecisionInput
+  ): Promise<SupportDecision> => {
+    if (!existingId) return createSupportDecision(errandId, municipalityId, fields);
+    if (decision && !decisionFieldsUnsaved) return decision;
+    return updateSupportDecision(errandId, municipalityId, existingId, fields);
+  };
+
   // A draft is saved however incomplete; what the permit needs is checked when the decision is concluded.
   const save = async (): Promise<boolean> => {
     if (!supportErrand?.id || !editable || !unsaved) return true;
@@ -221,10 +250,7 @@ export const useDecisionSave = ({
     });
     let saved: SupportDecision | undefined;
     try {
-      const existingId = decision?.id ?? createdId.current;
-      saved = existingId
-        ? await updateSupportDecision(supportErrand.id, municipalityId, existingId, written)
-        : await createSupportDecision(supportErrand.id, municipalityId, written);
+      saved = await writeDecisionFields(supportErrand.id, decision?.id ?? createdId.current, written);
       createdId.current = saved.id;
       const withJson = await writeDecisionJson(saved.id ?? '');
 
