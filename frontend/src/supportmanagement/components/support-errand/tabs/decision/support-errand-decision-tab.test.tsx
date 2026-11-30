@@ -531,12 +531,17 @@ test('a decision saved against an older schema version stays on that version, th
   expect(sentJson().schemaId).toBe('2281_aot_alcohol_decision_1.0');
 });
 
-/** A decision whose own fields are what the form holds, so that only what it says of the permit is left to edit. */
+/**
+ * A decision whose own fields are what a save would write, title and permit type included, so that only what it
+ * says of the permit is left to edit. Without an i18n instance the title is the key the tab asks for.
+ */
 const savedServingDecision = (): SupportDecision =>
   ({
     id: 'decision-1',
     status: 'DRAFT',
     outcome: APPROVAL,
+    type: 'SERVERINGSTILLSTAND',
+    title: 'common:decision.title_for',
     decidedByRole: HANDLAGGARE,
     version: 6,
     jsonParameters: [
@@ -567,6 +572,29 @@ test('a change to what the permit says is written as JSON alone, leaving the dec
     beverages: expect.arrayContaining(['STRONG_BEER', 'WINE']),
     categoryCode: '21',
   });
+});
+
+test('a decision the errand has since renamed is written along with the JSON', async () => {
+  useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
+  vi.mocked(getSupportDecisions).mockResolvedValue([
+    { ...savedServingDecision(), title: 'Beslut om tillsyn' } as SupportDecision,
+  ]);
+  vi.mocked(updateSupportDecision)
+    .mockReset()
+    .mockResolvedValue(savedServingDecision() as never);
+  await renderTab();
+
+  await waitFor(() => expect(input('beverages-STRONG_BEER').checked).toBe(true));
+
+  fireEvent.click(input('beverages-WINE'));
+
+  await expect(saveTheTab()).resolves.toBe(true);
+  expect(updateSupportDecision).toHaveBeenCalledWith(
+    'errand-id',
+    '2281',
+    'decision-1',
+    expect.objectContaining({ title: 'common:decision.title_for', type: 'SERVERINGSTILLSTAND' })
+  );
 });
 
 test('saving the errand again while the first write is still out writes the decision once', async () => {

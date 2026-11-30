@@ -20,6 +20,7 @@ import { hasInvalidServingHours } from '@supportmanagement/services/support-deci
 import {
   ACTION_ERRAND_PERMIT_TYPE,
   createSupportDecision,
+  decisionTermTexts,
   getSupportDecisions,
   isSupportDecisionLockedError,
   isSupportDecisionRejectedError,
@@ -34,7 +35,7 @@ import {
 } from '@supportmanagement/services/support-decision-service';
 import { getLabelType, type SupportErrand } from '@supportmanagement/services/support-errand-service';
 import type { FormValue } from '@supportmanagement/services/support-form-value-service';
-import { schemaIdToWrite } from '@supportmanagement/services/support-json-parameter-service';
+import { sameJson, schemaIdToWrite } from '@supportmanagement/services/support-json-parameter-service';
 import { pdfFileFromBase64 } from '@supportmanagement/services/support-statement-service';
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useRef } from 'react';
@@ -48,8 +49,6 @@ interface DecisionSaveInput {
   values: DecisionFormValues;
   /** True while the form holds anything the saved decision does not, so that there is something to write. */
   unsaved: boolean;
-  /** True while a field of the decision resource itself differs, which is what makes a write of it worth doing. */
-  decisionFieldsUnsaved: boolean;
   editable: boolean;
   permit: DecisionPermit;
   /** The premises the handler has settled on, written in the decision for the process to read. */
@@ -68,6 +67,21 @@ export interface DecisionSave {
   documentParameters: Record<string, string | string[]>;
 }
 
+/** The decision's own fields as they are saved, in the shape a write of them takes, so the two can be compared. */
+const decisionFieldsAsSaved = (saved: SupportDecision | undefined): SupportDecisionInput =>
+  supportDecisionWithoutBlanks({
+    outcome: saved?.outcome ?? '',
+    type: saved?.type ?? '',
+    title: saved?.title,
+    decidedByRole: saved?.decidedByRole,
+    legalBasis: saved?.legalBasis,
+    delegationReference: saved?.delegationReference,
+    justification: saved?.justification,
+    validFrom: saved?.validFrom,
+    validTo: saved?.validTo,
+    terms: decisionTermTexts(saved),
+  });
+
 /**
  * Writing the decision: its own fields first, then what it says of the permit as its JSON parameter,
  * the premises and the restaurant number choice included, which the process reads to issue the
@@ -78,7 +92,6 @@ export const useDecisionSave = ({
   decision,
   values,
   unsaved,
-  decisionFieldsUnsaved,
   editable,
   permit,
   premisesToSend,
@@ -211,7 +224,9 @@ export const useDecisionSave = ({
   /**
    * The decision resource, written only where a field of its own differs. What the permit says lives in the JSON
    * parameter beside it, and writing the resource with nothing to change still spends the version the service
-   * locks on
+   * locks on, which answers 412 to whatever write of the same decision is next in line. The comparison is against
+   * what a write would send, so a field the form does not hold, such as the title the errand's label gives it, is
+   * part of the answer.
    */
   const writeDecisionFields = async (
     errandId: string,
@@ -219,7 +234,7 @@ export const useDecisionSave = ({
     fields: SupportDecisionInput
   ): Promise<SupportDecision> => {
     if (!existingId) return createSupportDecision(errandId, municipalityId, fields);
-    if (decision && !decisionFieldsUnsaved) return decision;
+    if (decision && sameJson(fields, decisionFieldsAsSaved(decision))) return decision;
     return updateSupportDecision(errandId, municipalityId, existingId, fields);
   };
 

@@ -208,7 +208,6 @@ export const SupportErrandDecisionTab: FC<{
     decision,
     values: form.values,
     unsaved: form.unsaved,
-    decisionFieldsUnsaved: form.decisionFieldsUnsaved,
     editable,
     permit,
     premisesToSend,

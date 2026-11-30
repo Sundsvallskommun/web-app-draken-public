@@ -107,11 +107,6 @@ export interface DecisionForm {
    * save actually does.
    */
   unsaved: boolean;
-  /**
-   * True while a field the decision itself carries differs from the saved one. What the permit says is written
-   * in the JSON parameter beside it, so a decided scope alone leaves the decision's own fields untouched.
-   */
-  decisionFieldsUnsaved: boolean;
 }
 
 /**
@@ -176,19 +171,6 @@ const clausesAsSaved = (json: JsonObject | undefined): string | undefined => {
 const comparable = (values: DecisionFormValues, premises: DecisionPremisesAddress | undefined) =>
   JSON.stringify({ ...values, terms: values.terms.filter(Boolean), premises: premises ?? null });
 
-/** The fields the decision resource carries itself; the rest of the form is written in its JSON parameter. */
-const decisionFieldsComparable = (values: DecisionFormValues) =>
-  JSON.stringify({
-    outcome: values.outcome,
-    decidedByRole: values.decidedByRole,
-    legalBasis: values.legalBasis,
-    delegationReference: values.delegationReference,
-    justification: values.justification,
-    validFrom: values.validFrom,
-    validTo: values.validTo,
-    terms: values.terms.filter(Boolean),
-  });
-
 /**
  * The fields of the decision while it is being written. The decision behind them is read again
  * whenever the errand changes, and the fields follow it only when it is a different decision or a
@@ -239,7 +221,6 @@ export const useDecisionForm = (input: DecisionFormInput): DecisionForm => {
   const touched = held !== comparable(start, input.savedPremises);
   const canBeSaved = !!input.decision?.id || !!values.outcome;
   const unsaved = input.editable && (touched || (canBeSaved && held !== comparable(asSaved, input.savedPremises)));
-  const decisionFieldsUnsaved = decisionFieldsComparable(values) !== decisionFieldsComparable(asSaved);
 
-  return { values, set, unsaved, decisionFieldsUnsaved };
+  return { values, set, unsaved };
 };
