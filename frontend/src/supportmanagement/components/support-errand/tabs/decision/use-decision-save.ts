@@ -113,17 +113,28 @@ export const useDecisionSave = ({
   // Survives a failed JSON write, so that saving again updates the new decision instead of creating another.
   const createdId = useRef<string>(undefined);
   const saveLatest = useRef<() => Promise<boolean>>(undefined);
-  /** Saving the errand can reach the saver again while the first write is still out; both calls get that write. */
+  const unsavedLatest = useRef(unsaved);
   const saveInFlight = useRef<Promise<boolean>>(undefined);
-  const saver = useCallback(() => {
-    if (saveInFlight.current) return saveInFlight.current;
-
+  const startSave = useCallback((): Promise<boolean> => {
     const running = (saveLatest.current?.() ?? Promise.resolve(true)).finally(() => {
       saveInFlight.current = undefined;
     });
     saveInFlight.current = running;
     return running;
   }, []);
+  /**
+   * Two writes of the same decision at once make the service refuse the second one, since each is given the
+   * version that was read for it. A save that arrives while one is out therefore waits for it, and then writes
+   * what the handler has changed since, which the write that was already out could not carry.
+   */
+  const saver = useCallback(async (): Promise<boolean> => {
+    const running = saveInFlight.current;
+    if (!running) return startSave();
+
+    const settled = await running;
+    if (!unsavedLatest.current) return settled;
+    return saveInFlight.current ?? startSave();
+  }, [startSave]);
   const writeJsonLatest = useRef<(decisionId: string) => Promise<SupportDecision | undefined>>(undefined);
   const fileDocumentLatest = useRef<() => Promise<unknown>>(undefined);
   const documentFiler = useCallback(() => fileDocumentLatest.current?.() ?? Promise.resolve(undefined), []);
@@ -283,9 +294,10 @@ export const useDecisionSave = ({
     }
   };
 
-  // The saver is registered once; the ref keeps it pointing at the fields of the latest render.
+  // The saver is registered once; the refs keep it pointing at the fields of the latest render.
   useEffect(() => {
     saveLatest.current = save;
+    unsavedLatest.current = unsaved;
     writeJsonLatest.current = writeDecisionJson;
     fileDocumentLatest.current = fileDecisionDocument;
   });

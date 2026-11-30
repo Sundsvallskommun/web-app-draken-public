@@ -597,21 +597,53 @@ test('a decision the errand has since renamed is written along with the JSON', a
   );
 });
 
-test('saving the errand again while the first write is still out writes the decision once', async () => {
+test('a save that arrives while one is out waits for it instead of racing it for the version', async () => {
+  let letTheWriteFinish = () => {};
+  const held = new Promise<SupportDecision>((resolve) => {
+    letTheWriteFinish = () => resolve(savedServingDecision());
+  });
   useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
   vi.mocked(getSupportDecisions).mockResolvedValue([savedServingDecision()]);
   vi.mocked(updateSupportDecision)
     .mockReset()
-    .mockResolvedValue(savedServingDecision() as never);
+    .mockReturnValue(held as never);
   await renderTab();
 
   await waitFor(() => expect(input('beverages-STRONG_BEER').checked).toBe(true));
 
   fireEvent.change(select('role'), { target: { value: UTSKOTTET } });
+  const saves = Promise.all([saveTheTab(), saveTheTab()]);
 
-  await expect(Promise.all([saveTheTab(), saveTheTab()])).resolves.toEqual([true, true]);
+  // The first write is still out, so the second save has written nothing of its own yet.
   expect(updateSupportDecision).toHaveBeenCalledTimes(1);
-  expect(saveSupportDecisionJsonParameter).toHaveBeenCalledTimes(1);
+
+  letTheWriteFinish();
+  await expect(saves).resolves.toEqual([true, true]);
+});
+
+test('a change made while the first write is out is written by the save that waited for it', async () => {
+  useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
+  vi.mocked(getSupportDecisions).mockResolvedValue([savedServingDecision()]);
+  vi.mocked(updateSupportDecision)
+    .mockReset()
+    .mockResolvedValue(savedServingDecision() as never);
+  vi.mocked(saveSupportDecisionJsonParameter).mockResolvedValue(savedServingDecision() as never);
+  await renderTab();
+
+  await waitFor(() => expect(input('beverages-STRONG_BEER').checked).toBe(true));
+
+  fireEvent.click(input('beverages-WINE'));
+  const first = saveTheTab();
+  fireEvent.change(select('role'), { target: { value: UTSKOTTET } });
+  const second = saveTheTab();
+
+  await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+  expect(updateSupportDecision).toHaveBeenCalledWith(
+    'errand-id',
+    '2281',
+    'decision-1',
+    expect.objectContaining({ decidedByRole: UTSKOTTET })
+  );
 });
 
 test('a saved decision fills the fields instead of the application, an empty value included', async () => {
