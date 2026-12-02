@@ -334,6 +334,11 @@ const municipalityOfErrand = (errand: SupportErrand | undefined): string =>
 /**
  * The authority asking, which is the alcohol and tobacco unit itself. It handles the permits of
  * every municipality the e-service offers, so it is the same whichever one the errand names.
+ *
+ * A referral is therefore rendered in the draken's own municipality and not in the municipality of the premises,
+ * even though the certificates are rendered there: the letter is the unit's own, and the municipality it asks
+ * about travels as a parameter. Templating keeps a copy of the referrals per municipality too, and they are
+ * deliberately left unused.
  */
 const REQUESTER = {
   requesterAuthority: 'Sundsvalls kommun, Individ- och arbetsmarknadsförvaltningen, Alkohol- och tobaksenheten',
