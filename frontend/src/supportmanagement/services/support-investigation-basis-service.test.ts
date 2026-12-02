@@ -277,6 +277,21 @@ test('the errand and the handler name the document the board reads', () => {
   });
 });
 
+test('the underlay is issued by the authority the permit belongs to, read off the premises municipality', () => {
+  const inMunicipality = (code: string) =>
+    investigationBasisParameters(
+      input({ errand: { ...errand, parameters: [{ key: 'premisesMunicipalityId', values: [code] }] } as never })
+    );
+
+  expect(inMunicipality('2281').issuedByAuthority).toBe('Individ- och arbetsmarknadsförvaltningen, Sundsvalls kommun');
+  expect(inMunicipality('2262').issuedByAuthority).toBe('Miljö- och byggkontoret, Timrå kommun');
+  expect(inMunicipality('2262').issuedByUnit).toBe('Alkohol- och tobaksenheten');
+});
+
+test('an errand registered before the e-service asked for a municipality is issued by Sundsvall, which it was', () => {
+  expect(built().issuedByAuthority).toBe('Individ- och arbetsmarknadsförvaltningen, Sundsvalls kommun');
+});
+
 test('every written examination goes to the field the template prints it in', () => {
   const parameters = built();
 
