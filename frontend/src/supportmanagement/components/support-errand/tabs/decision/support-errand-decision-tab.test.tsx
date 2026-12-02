@@ -531,6 +531,121 @@ test('a decision saved against an older schema version stays on that version, th
   expect(sentJson().schemaId).toBe('2281_aot_alcohol_decision_1.0');
 });
 
+/**
+ * A decision whose own fields are what a save would write, title and permit type included, so that only what it
+ * says of the permit is left to edit. Without an i18n instance the title is the key the tab asks for.
+ */
+const savedServingDecision = (): SupportDecision =>
+  ({
+    id: 'decision-1',
+    status: 'DRAFT',
+    outcome: APPROVAL,
+    type: 'SERVERINGSTILLSTAND',
+    title: 'common:decision.title_for',
+    decidedByRole: HANDLAGGARE,
+    version: 6,
+    jsonParameters: [
+      {
+        key: 'aot_alcohol_decision',
+        schemaId: '2281_aot_alcohol_decision_1.0',
+        value: { beverages: ['STRONG_BEER'], categoryCode: '21' },
+      },
+    ],
+  } as SupportDecision);
+
+test('a change to what the permit says is written as JSON alone, leaving the decision as it is', async () => {
+  useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
+  vi.mocked(getSupportDecisions).mockResolvedValue([savedServingDecision()]);
+  vi.mocked(updateSupportDecision)
+    .mockReset()
+    .mockResolvedValue(savedServingDecision() as never);
+  await renderTab();
+
+  await waitFor(() => expect(input('beverages-STRONG_BEER').checked).toBe(true));
+
+  fireEvent.click(input('beverages-WINE'));
+
+  await expect(saveTheTab()).resolves.toBe(true);
+  expect(updateSupportDecision).not.toHaveBeenCalled();
+  expect(createSupportDecision).not.toHaveBeenCalled();
+  expect(sentJson().value).toMatchObject({
+    beverages: expect.arrayContaining(['STRONG_BEER', 'WINE']),
+    categoryCode: '21',
+  });
+});
+
+test('a decision the errand has since renamed is written along with the JSON', async () => {
+  useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
+  vi.mocked(getSupportDecisions).mockResolvedValue([
+    { ...savedServingDecision(), title: 'Beslut om tillsyn' } as SupportDecision,
+  ]);
+  vi.mocked(updateSupportDecision)
+    .mockReset()
+    .mockResolvedValue(savedServingDecision() as never);
+  await renderTab();
+
+  await waitFor(() => expect(input('beverages-STRONG_BEER').checked).toBe(true));
+
+  fireEvent.click(input('beverages-WINE'));
+
+  await expect(saveTheTab()).resolves.toBe(true);
+  expect(updateSupportDecision).toHaveBeenCalledWith(
+    'errand-id',
+    '2281',
+    'decision-1',
+    expect.objectContaining({ title: 'common:decision.title_for', type: 'SERVERINGSTILLSTAND' })
+  );
+});
+
+test('a save that arrives while one is out waits for it instead of racing it for the version', async () => {
+  let letTheWriteFinish = () => {};
+  const held = new Promise<SupportDecision>((resolve) => {
+    letTheWriteFinish = () => resolve(savedServingDecision());
+  });
+  useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
+  vi.mocked(getSupportDecisions).mockResolvedValue([savedServingDecision()]);
+  vi.mocked(updateSupportDecision)
+    .mockReset()
+    .mockReturnValue(held as never);
+  await renderTab();
+
+  await waitFor(() => expect(input('beverages-STRONG_BEER').checked).toBe(true));
+
+  fireEvent.change(select('role'), { target: { value: UTSKOTTET } });
+  const saves = Promise.all([saveTheTab(), saveTheTab()]);
+
+  // The first write is still out, so the second save has written nothing of its own yet.
+  expect(updateSupportDecision).toHaveBeenCalledTimes(1);
+
+  letTheWriteFinish();
+  await expect(saves).resolves.toEqual([true, true]);
+});
+
+test('a change made while the first write is out is written by the save that waited for it', async () => {
+  useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
+  vi.mocked(getSupportDecisions).mockResolvedValue([savedServingDecision()]);
+  vi.mocked(updateSupportDecision)
+    .mockReset()
+    .mockResolvedValue(savedServingDecision() as never);
+  vi.mocked(saveSupportDecisionJsonParameter).mockResolvedValue(savedServingDecision() as never);
+  await renderTab();
+
+  await waitFor(() => expect(input('beverages-STRONG_BEER').checked).toBe(true));
+
+  fireEvent.click(input('beverages-WINE'));
+  const first = saveTheTab();
+  fireEvent.change(select('role'), { target: { value: UTSKOTTET } });
+  const second = saveTheTab();
+
+  await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+  expect(updateSupportDecision).toHaveBeenCalledWith(
+    'errand-id',
+    '2281',
+    'decision-1',
+    expect.objectContaining({ decidedByRole: UTSKOTTET })
+  );
+});
+
 test('a saved decision fills the fields instead of the application, an empty value included', async () => {
   useSupportStore.setState({ supportErrand: permanentErrand(), activeTabKey: 'decision' });
   vi.mocked(getSupportDecisions).mockResolvedValue([

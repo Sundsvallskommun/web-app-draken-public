@@ -114,7 +114,7 @@ type Parameters = Record<string, string | undefined>;
 const SERVING_PERMIT = 'SERVERINGSTILLSTAND';
 const TOBACCO_PERMITS = ['TOBAKSFORSALJNING', 'ECIGARETTFORSALJNING'];
 
-const ALCOHOL_DECISION_SCHEMA: SupportJsonSchema = { name: 'aot_alcohol_decision' };
+export const ALCOHOL_DECISION_SCHEMA: SupportJsonSchema = { name: 'aot_alcohol_decision' };
 const TOBACCO_DECISION_SCHEMA: SupportJsonSchema = { name: 'aot_tobacco_decision' };
 
 /**
@@ -151,10 +151,22 @@ const decisionSchemasFavouring = (favoured: SupportJsonSchema): SupportJsonSchem
  * written under comes first, so a decision saved under an earlier key, as an action errand's was while it was
  * filed as an inspection, is read from there until the next write moves it.
  */
-export const savedDecisionJson = (decision: SupportDecision | undefined): JsonObject | undefined =>
+const firstFromDecisionSchemas = <T>(
+  decision: SupportDecision | undefined,
+  pick: (schemaName: string) => T | undefined
+): T | undefined =>
   decisionSchemasFavouring(decisionSchema(decision?.type ?? ''))
-    .map((schema) => jsonParameterObject(decision?.jsonParameters, schema.name))
+    .map((schema) => pick(schema.name))
     .find(Boolean);
+
+export const savedDecisionJson = (decision: SupportDecision | undefined): JsonObject | undefined =>
+  firstFromDecisionSchemas(decision, (name) => jsonParameterObject(decision?.jsonParameters, name));
+
+export const savedDecisionSchemaId = (decision: SupportDecision | undefined): string | undefined =>
+  firstFromDecisionSchemas(
+    decision,
+    (name) => decision?.jsonParameters?.find((parameter) => parameter.key === name)?.schemaId
+  );
 
 /**
  * What the decision wrote down about the inspection it answers. The inspection is read live while the decision
@@ -470,8 +482,10 @@ export const flattenDecisionJson = (json: JsonObject | undefined, errandNumber?:
   const decisionCaseNumber = stringAt(json?.externalCaseRegistrationNumber) ?? errandNumber;
   const decisionDate = stringAt(decision.decisionDate);
   const issuer = stringAt(issuedBy.name);
+  const categoryCode = stringAt(json?.categoryCode);
 
   return {
+    categoryCode,
     permitHolderName: stringAt(holder.name),
     permitHolderOrgNumber: stringAt(holder.organizationNumber),
     permitHolderCareOf: stringAt(holderAddress.careOf),
