@@ -192,10 +192,15 @@ export const toInspectionProtocolRenderParameters = (
   return parameters;
 };
 
+/**
+ * The protocol is filed on the errand rather than previewed, so it renders in the municipality of the premises,
+ * where the copy with that municipality's own letterhead stands. The process files its own protocol the same way.
+ */
 export const renderInspectionProtocol = (
   template: InspectionProtocolTemplate,
-  parameters: Record<string, string | InspectionProtocolMeasureRow[]>
-): Promise<string> => renderTemplatePdf(template.identifier, parameters);
+  parameters: Record<string, string | InspectionProtocolMeasureRow[]>,
+  municipalityId?: string
+): Promise<string> => renderTemplatePdf(template.identifier, parameters, municipalityId);
 
 export const inspectionProtocolFileName = (errandNumber: string | undefined, date: string): string =>
   `Tillsynsprotokoll ${[errandNumber, date].filter(Boolean).join(' ')}.pdf`;
