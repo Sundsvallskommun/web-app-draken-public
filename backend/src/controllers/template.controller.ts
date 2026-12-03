@@ -3,6 +3,7 @@ import { RequestWithUser } from '@interfaces/auth.interface';
 import authMiddleware from '@middlewares/auth.middleware';
 import { validationMiddleware } from '@middlewares/validation.middleware';
 import ApiService from '@services/api.service';
+import { isAOT } from '@services/application.service';
 import { logger } from '@utils/logger';
 import { IsObject, IsOptional, IsString } from 'class-validator';
 import { Body, Controller, Get, HttpCode, Param, Post, QueryParam, Req, UseBefore } from 'routing-controllers';
@@ -48,17 +49,31 @@ class TemplateSelector {
   parameters!: { [key: string]: string } | { [key: string]: object };
   /**
    * Which municipality's copy of the template to render. Left out, the render goes to this application's own
-   * municipality, which is how every other application calls these routes.
+   * municipality, which is how every other application calls these routes. The three routes that render a
+   * stored template read it; the ones that render a template the caller passes in have no copy to choose and
+   * drop it.
    */
   @IsString()
   @IsOptional()
   municipalityId?: string;
 }
 
-const HANDLED_MUNICIPALITIES = (HANDLED_MUNICIPALITY_IDS ?? '')
+/** The two municipalities the alcohol and tobacco unit handles the permits of, which its errands belong to. */
+const AOT_MUNICIPALITY_IDS = ['2281', '2262'];
+
+const municipalitiesFromEnv = (HANDLED_MUNICIPALITY_IDS ?? '')
   .split(',')
   .map(municipalityId => municipalityId.trim())
   .filter(Boolean);
+
+/**
+ * AoT handles two municipalities whatever its deployment says, so a missing variable is not allowed to refuse
+ * the render of a Timrå errand's document, which rendered before this field existed. Every other application
+ * handles none until its env names them, and so answers exactly as it did before.
+ */
+const defaultHandledMunicipalities = (): string[] => (isAOT() ? AOT_MUNICIPALITY_IDS : []);
+
+const HANDLED_MUNICIPALITIES = municipalitiesFromEnv.length > 0 ? municipalitiesFromEnv : defaultHandledMunicipalities();
 
 const isHandledMunicipality = (municipalityId: string): boolean =>
   municipalityId === MUNICIPALITY_ID || HANDLED_MUNICIPALITIES.includes(municipalityId);
@@ -134,7 +149,7 @@ export class TemplateController {
     }
     return this.renderedIn(municipalityId, route, data, req).catch(failure => {
       if (!keepsNoCopy(failure)) throw failure;
-      logger.info(`Template '${selector.identifier}' has no copy in ${municipalityId}, rendering it in ${MUNICIPALITY_ID}`);
+      logger.warn(`Template '${selector.identifier}' has no copy in ${municipalityId}, rendering it in ${MUNICIPALITY_ID}`);
       return this.renderedIn(MUNICIPALITY_ID!, route, data, req);
     });
   }
@@ -144,11 +159,10 @@ export class TemplateController {
   @UseBefore(authMiddleware)
   async templatePhrases(@Req() req: RequestWithUser, @Body() templateSelector: TemplateSelector): Promise<ResponseData> {
     const url = `${this.SERVICE}/${MUNICIPALITY_ID}/render`;
-    const res = await this.apiService
-      .post<PdfRender, TemplateSelector>({ url, data: templateSelector, propagateClientError: true }, req.user)
-      .catch(e => {
-        throw e;
-      });
+    const res = await this.apiService.post<PdfRender, TemplateSelector>(
+      { url, data: templateRequest(templateSelector), propagateClientError: true },
+      req.user,
+    );
     return { data: { content: res.data.output }, message: 'success' } as ResponseData;
   }
 
@@ -198,11 +212,10 @@ export class TemplateController {
     @Body() templateSelector: TemplateSelector,
   ): Promise<{ data: PdfRender; message: string }> {
     const url = `${this.SERVICE}/${MUNICIPALITY_ID}/render/direct/pdf`;
-    const response = await this.apiService
-      .post<PdfRender, TemplateSelector>({ url, data: templateSelector, propagateClientError: true }, req.user)
-      .catch(e => {
-        throw e;
-      });
+    const response = await this.apiService.post<PdfRender, TemplateSelector>(
+      { url, data: templateRequest(templateSelector), propagateClientError: true },
+      req.user,
+    );
     return { data: response.data, message: `Decision PDF rendered` };
   }
 

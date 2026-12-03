@@ -31,10 +31,15 @@ Valet är inte historiskt slarv utan följer av vem handlingen tillhör:
 ## Hur Draken skickar kommunen
 
 `template.controller.ts` tar ett frivilligt `municipalityId` i renderingsanropets body, validerar det mot
-`MUNICIPALITY_ID` plus `HANDLED_MUNICIPALITY_IDS` ur env och avvisar allt annat med 400. Fältet går aldrig
-vidare till Templating; det är bara URL:en som ändras. Övriga drakar skickar inget fält och beter sig exakt
-som förut. En kommun som saknar kopia av mallen svarar 404, och då renderas mallen i drakens egen kommun
-i stället, utan felmeddelande till handläggaren.
+`MUNICIPALITY_ID` plus de kommuner enheten handlägger och avvisar allt annat med 400. Listan är 2281 och 2262
+inbyggd i AoT-draken, så en miljö som inte säger något renderar ändå Timråkopiorna; `HANDLED_MUNICIPALITY_IDS`
+i env skriver över listan om den någon gång behöver ändras. Varje annan drake har ingen lista alls och beter
+sig därför exakt som förut. Fältet går aldrig vidare till Templating, det är bara URL:en som ändras, och de två
+rutter som renderar en inskickad mall i stället för en lagrad släpper det.
+
+En kommun som saknar kopia av mallen svarar 404, och då renderas mallen i drakens egen kommun i stället, utan
+felmeddelande till handläggaren. Det loggas som en varning, eftersom det betyder att en handling kan ha fått
+Sundsvalls sidhuvud i ett Timråärende.
 
 Frontend skickar värdet via `documentMunicipalityOf(errand.parameters)`, som ger `undefined` för ett ärende
 utan kommunparameter. De äldsta ärendena saknar parametern och var alla Sundsvalls egna.
