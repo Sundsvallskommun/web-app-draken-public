@@ -17,6 +17,7 @@ import {
   ContactChannel,
   Errand,
   ErrandAttachment,
+  ErrandLabel,
   Label,
   Parameter,
   Stakeholder as SupportStakeholder,
@@ -232,6 +233,9 @@ export const resolveDefaultLabels = (labelStructure: Label[] | undefined, names:
   }
   return resolved;
 };
+
+/** Reduces labels to the reference SupportManagement needs, leaving out the subtree they carry in the metadata. */
+export const toLabelReferences = (labels: Label[]): ErrandLabel[] => labels.map(({ id, version }) => ({ id, version }));
 
 /** Maps SupportManagement contact channels onto CaseData contact information, dropping unknown types. */
 export const mapContactChannels = (channels?: ContactChannel[]): ContactInformation[] => {

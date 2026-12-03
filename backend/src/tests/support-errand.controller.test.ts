@@ -337,6 +337,34 @@ describe('SupportErrandController', () => {
       expect(res.body).toEqual({ id: mockSupportErrandId });
     });
 
+    it('sends only the id and version of the default labels, not the tree below them', async () => {
+      const { controller, api } = makeController();
+      const category = {
+        id: 'category-id',
+        version: 2,
+        classification: 'CATEGORY',
+        resourceName: 'NO_CASE_SPECIFIED',
+        resourcePath: 'KSK/NO_CASE_SPECIFIED',
+      };
+      const department = {
+        id: 'department-id',
+        version: 0,
+        classification: 'DEPARTMENT',
+        resourceName: 'KSK',
+        resourcePath: 'KSK',
+        labels: [category],
+      };
+      api.get.mockResolvedValue({ data: { labelStructure: [department] }, message: 'success' });
+      api.post.mockResolvedValue({ data: { id: mockSupportErrandId }, message: 'success' });
+
+      await controller.registerSupportErrand(mockReq(), MUNICIPALITY_ID, mockRes());
+
+      expect(api.post.mock.calls[0][0].data.labels).toStrictEqual([
+        { id: 'department-id', version: 0 },
+        { id: 'category-id', version: 2 },
+      ]);
+    });
+
     it('fetches the label metadata before creating the errand', async () => {
       const { controller, api } = makeController();
       api.get.mockResolvedValue(metadata);

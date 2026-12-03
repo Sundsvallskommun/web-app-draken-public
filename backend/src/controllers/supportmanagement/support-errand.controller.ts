@@ -17,6 +17,7 @@ import {
   Errand as SupportErrand,
   ErrandAction,
   ErrandAttachment,
+  ErrandLabel,
   ExternalTag,
   Label,
   Notification,
@@ -48,6 +49,7 @@ import {
   toCasedataChannel,
   toCasedataStakeholder,
   toFacilities,
+  toLabelReferences,
 } from '@/services/support-errand.service';
 import { selectCategorizationLabels } from '@/utils/categorization-labels';
 import { logger } from '@/utils/logger';
@@ -310,7 +312,7 @@ export class SupportErrandDto implements Partial<SupportErrand> {
   businessRelated?: boolean;
   @IsOptional()
   @IsArray()
-  labels?: Label[];
+  labels?: ErrandLabel[];
   @IsArray()
   @IsOptional()
   @ValidateNested({ each: true })
@@ -626,9 +628,11 @@ export class SupportErrandController {
       assignedUserId: req.user.username,
       classification: errandDefaults?.classification,
       labels: errandDefaults?.labels
-        ? resolveDefaultLabels(
-            selectCategorizationLabels(metadataRes.data.labelStructure, SUPPORTMANAGEMENT_CATEGORIZATION_ROOT),
-            errandDefaults.labels,
+        ? toLabelReferences(
+            resolveDefaultLabels(
+              selectCategorizationLabels(metadataRes.data.labelStructure, SUPPORTMANAGEMENT_CATEGORIZATION_ROOT),
+              errandDefaults.labels,
+            ),
           )
         : [],
       priority: SupportPriority.MEDIUM,
