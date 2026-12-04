@@ -161,7 +161,10 @@ describe('createInspectionErrand', () => {
       .mockResolvedValue({
         errand: {
           stakeholders: [owner, pbi, otherContact],
-          parameters: [{ key: 'premisesMunicipalityId', displayName: 'Kommun', values: [TIMRA] }],
+          parameters: [
+            { key: 'premisesMunicipalityId', displayName: 'Kommun', values: [TIMRA] },
+            { key: 'externalCaseRegistrationNumber', displayName: 'Diarienummer', values: ['TK 2026/42'] },
+          ],
         },
       } as never);
     vi.mocked(initiateSupportErrand).mockReset().mockResolvedValue({
@@ -201,7 +204,10 @@ describe('createInspectionErrand', () => {
         value: { premises },
       },
     ]);
-    expect(prefill?.parameters).toEqual([{ key: 'premisesMunicipalityId', displayName: 'Kommun', values: [TIMRA] }]);
+    expect(prefill?.parameters).toEqual([
+      { key: 'premisesMunicipalityId', displayName: 'Kommun', values: [TIMRA] },
+      { key: 'externalCaseRegistrationNumber', displayName: 'Diarienummer', values: ['TK 2026/42'] },
+    ]);
     expect(linkSupportErrands).toHaveBeenCalledWith(MUNICIPALITY_ID, NEW_ERRAND_ID, PERMIT_ERRAND_ID, 'AOT');
   });
 
@@ -212,6 +218,20 @@ describe('createInspectionErrand', () => {
 
     const [, prefill] = vi.mocked(initiateSupportErrand).mock.calls[0];
     expect(prefill?.parameters).toEqual([]);
+  });
+
+  test('sends no registry number when the permit errand carries none, as a Sundsvall errand does not', async () => {
+    vi.mocked(getSupportErrandById).mockResolvedValue({
+      errand: {
+        stakeholders: [owner],
+        parameters: [{ key: 'premisesMunicipalityId', displayName: 'Kommun', values: ['2281'] }],
+      },
+    } as never);
+
+    await createInspectionErrand(MUNICIPALITY_ID, metadata, asset({}), 'INTERNAL_INSPECTION');
+
+    const [, prefill] = vi.mocked(initiateSupportErrand).mock.calls[0];
+    expect(prefill?.parameters).toEqual([{ key: 'premisesMunicipalityId', displayName: 'Kommun', values: ['2281'] }]);
   });
 
   test('files a tobacco point of sale as pointOfSale', async () => {

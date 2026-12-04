@@ -714,6 +714,7 @@ export const getStakeholderOrganizationNumber = (
 
 /** The errand's registry number, which its decision carries under the same name. */
 export const EXTERNAL_CASE_REGISTRATION_NUMBER_KEY = 'externalCaseRegistrationNumber';
+export const EXTERNAL_CASE_REGISTRATION_NUMBER_DISPLAY_NAME = 'Diarienummer';
 /** Same parameter key and name as katla-aot uses when an errand is registered there. */
 export const PREMISES_MUNICIPALITY_KEY = 'premisesMunicipalityId';
 export const PREMISES_MUNICIPALITY_DISPLAY_NAME = 'Kommun';

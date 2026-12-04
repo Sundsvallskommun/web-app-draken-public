@@ -878,13 +878,13 @@ describe('the registry number of a Timrå errand', () => {
     expect(explanation()).toBeNull();
   });
 
-  test('is not asked of a Timrå inspection', async () => {
+  test('is asked of a Timrå inspection too, since the process prints it on the protocol it files', async () => {
     useSupportStore.setState({ supportErrand: inReview('2262', undefined, 'internal-inspection') });
 
     renderButton();
 
-    expect((await theButton('start_investigation')).disabled).toBe(false);
-    expect(explanation()).toBeNull();
+    expect((await theButton('start_investigation')).disabled).toBe(true);
+    expect(explanation()?.textContent).toBe('common:process.actions.start_investigation.registration_number_required');
   });
 
   test('is not asked of a Sundsvall errand', async () => {

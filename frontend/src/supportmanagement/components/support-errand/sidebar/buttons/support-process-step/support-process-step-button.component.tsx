@@ -11,7 +11,6 @@ import {
   getSupportErrandProcess,
   getSupportErrandProcessState,
   hasSupportErrandProcess,
-  isSupportInspectionProcess,
   isSupportProcessCompleted,
   isSupportProcessFailed,
   supportProcessIsStartable,
@@ -55,7 +54,6 @@ export const SupportProcessStepButton: FC<{
   // Read off the errand as saved, so a number typed but not yet saved does not open the step.
   const lacksRegistrationNumber =
     !!stepAction?.requiresExternalCaseRegistrationNumber &&
-    !isSupportInspectionProcess(process) &&
     lacksRequiredExternalCaseRegistrationNumber(supportErrand?.parameters);
   const modified = supportErrand?.modified;
 
