@@ -16,8 +16,8 @@ import {
   supportDecisionOutcomeNames,
 } from './support-decision-service';
 import {
-  getErrandParameterValue,
-  PREMISES_MUNICIPALITY_KEY,
+  documentMunicipalityOf,
+  premisesMunicipalityOf,
   type SupportErrand,
   type SupportStakeholderFormModel,
 } from './support-errand-service';
@@ -580,6 +580,21 @@ export const decisionDocumentTemplate = (permitType: string, outcome: string | u
     ? ACTION_ERRAND_DOCUMENT_OF_OUTCOME[outcomeWithoutConditions(outcome)]
     : certificateTemplate(permitType);
 
+/**
+ * Which municipality's copy of the document to render, and the one place the two ways of serving several
+ * municipalities meet. A certificate stands as one copy per municipality in Templating, each with that
+ * municipality's own letterhead, and the copy is chosen by the municipality in the url, so the certificate is
+ * rendered in the municipality of the premises. The two action errand letters are a single copy that takes the
+ * authority as parameters instead, which is why they render in the draken's own municipality and still say
+ * Timrå where the errand is Timrå's. Neither is a leftover: the certificate is the municipality's own document,
+ * the letters are written by the unit that handles the errand.
+ */
+export const decisionDocumentMunicipalityId = (
+  permitType: string,
+  errand: DecisionParameterInput['errand'] | undefined
+): string | undefined =>
+  permitType === ACTION_ERRAND_PERMIT_TYPE ? undefined : documentMunicipalityOf(errand?.parameters);
+
 /** What the document renders for the decision in hand, blank where nothing is known. */
 export const toCertificateParameters = (
   permitType: string,
@@ -641,8 +656,7 @@ const DECISION_AUTHORITY_OF_MUNICIPALITY: Record<string, DecisionAuthority> = {
 const DECISION_AUTHORITY_WITHOUT_A_CODE = SUNDSVALL_AUTHORITY;
 
 const decisionAuthorityOfErrand = (errand: DecisionParameterInput['errand']): DecisionAuthority =>
-  DECISION_AUTHORITY_OF_MUNICIPALITY[getErrandParameterValue(errand.parameters, PREMISES_MUNICIPALITY_KEY)] ??
-  DECISION_AUTHORITY_WITHOUT_A_CODE;
+  DECISION_AUTHORITY_OF_MUNICIPALITY[premisesMunicipalityOf(errand.parameters)] ?? DECISION_AUTHORITY_WITHOUT_A_CODE;
 
 /**
  * What the document reads. An action errand's decision numbers its att-satser, so they travel as a list rather

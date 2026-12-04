@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { mockEnv } from '../../tests/mock-env';
 import {
   certificateTemplate,
+  decisionDocumentMunicipalityId,
   decisionDocumentTemplate,
   type DecisionParameterInput,
   decisionRequiresClauses,
@@ -644,6 +645,20 @@ describe('what the permit needs of the errand', () => {
       senderMunicipality: 'Sundsvalls kommun',
       senderPostalAddressLines: SUNDSVALL_POSTAL_ADDRESS,
     });
+  });
+
+  test('the certificate is rendered in the municipality of the premises, where its own copy stands', () => {
+    expect(decisionDocumentMunicipalityId('SERVERINGSTILLSTAND', inMunicipality('2262').errand)).toBe('2262');
+    expect(decisionDocumentMunicipalityId('TOBAKSFORSALJNING', inMunicipality('2281').errand)).toBe('2281');
+  });
+
+  test('the action errand letters are rendered where they always were, since they take the authority as parameters', () => {
+    expect(decisionDocumentMunicipalityId('ATGARD', inMunicipality('2262').errand)).toBeUndefined();
+  });
+
+  test('an errand without a municipality renders in the drakens own, so nothing is asked of Templating that it lacks', () => {
+    expect(decisionDocumentMunicipalityId('SERVERINGSTILLSTAND', input().errand)).toBeUndefined();
+    expect(decisionDocumentMunicipalityId('SERVERINGSTILLSTAND', undefined)).toBeUndefined();
   });
 
   test('a certificate reads no authority, since the action errand letters are the ones that print it', () => {

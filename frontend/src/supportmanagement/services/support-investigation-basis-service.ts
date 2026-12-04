@@ -28,7 +28,7 @@ import {
   formMultiChoiceLabels,
   getDecisionBasisForm,
 } from './support-decision-basis-service';
-import type { SupportErrand, SupportStakeholderFormModel } from './support-errand-service';
+import { premisesMunicipalityOf, type SupportErrand, type SupportStakeholderFormModel } from './support-errand-service';
 import {
   supportFinancingNotesOf,
   type SupportFinancingSource,
@@ -94,10 +94,25 @@ import { supportTobaccoSalesPointOf } from './support-tobacco-application-servic
  * preview cannot find answers 404, and the preview names the identifier it asked for.
  */
 
-const ISSUER = {
-  issuedByUnit: 'Alkohol- och tobaksenheten',
-  issuedByAuthority: 'Individ- och arbetsmarknadsförvaltningen, Sundsvalls kommun',
+const ISSUING_UNIT = 'Alkohol- och tobaksenheten';
+
+/**
+ * The authority the underlay is issued by: the authority the permit belongs to, not the unit that prepared it,
+ * which signs with its own name beside it. The underlay the process files prints the same line off the same
+ * municipality, so an errand that concerns Timrå reads Timrå in both.
+ */
+const ISSUING_AUTHORITY_OF_MUNICIPALITY: Record<string, string> = {
+  '2281': 'Individ- och arbetsmarknadsförvaltningen, Sundsvalls kommun',
+  '2262': 'Miljö- och byggkontoret, Timrå kommun',
 };
+
+const ISSUING_AUTHORITY_WITHOUT_A_CODE = ISSUING_AUTHORITY_OF_MUNICIPALITY['2281'];
+
+const issuerOf = (errand: SupportErrand | undefined): { issuedByUnit: string; issuedByAuthority: string } => ({
+  issuedByUnit: ISSUING_UNIT,
+  issuedByAuthority:
+    ISSUING_AUTHORITY_OF_MUNICIPALITY[premisesMunicipalityOf(errand?.parameters)] ?? ISSUING_AUTHORITY_WITHOUT_A_CODE,
+});
 
 const HANDLER_TITLE = 'handläggare';
 
@@ -728,7 +743,7 @@ export const investigationBasisParameters = (input: InvestigationBasisInput): In
     caseType: caseTypeOf(errand),
     handlerName: input.handlerName,
     handlerTitle: HANDLER_TITLE,
-    ...ISSUER,
+    ...issuerOf(errand),
     communication: plainTextOf(texts.communication),
     childPerspectiveHtml: texts.child_perspective ?? '',
     legislationHtml: texts.legal_basis ?? '',
@@ -817,11 +832,16 @@ export const investigationBasisParameters = (input: InvestigationBasisInput): In
 const asTemplateParameters = (parameters: InvestigationBasisParameters): { [key: string]: string | Object } =>
   parameters as unknown as { [key: string]: string | Object };
 
-/** Watermarked, since the underlay the handler looks at is not the document the decision is taken on. */
+/**
+ * Watermarked, since the underlay the handler looks at is not the document the decision is taken on. It renders
+ * in the municipality of the premises, where the copy with that municipality's own letterhead stands, as the
+ * underlay the process files does.
+ */
 export const renderInvestigationBasisPreview = (
   template: string,
-  parameters: InvestigationBasisParameters
-): Promise<string> => renderTemplatePdfPreview(template, asTemplateParameters(parameters));
+  parameters: InvestigationBasisParameters,
+  municipalityId?: string
+): Promise<string> => renderTemplatePdfPreview(template, asTemplateParameters(parameters), municipalityId);
 
 export const investigationBasisHandlerName = (admin: Admin | undefined): string =>
   [admin?.firstName, admin?.lastName].filter(Boolean).join(' ') || admin?.displayName || '';

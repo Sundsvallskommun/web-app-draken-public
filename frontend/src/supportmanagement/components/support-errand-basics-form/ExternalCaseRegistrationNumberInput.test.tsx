@@ -9,11 +9,19 @@ import { ExternalCaseRegistrationNumberInput } from './ExternalCaseRegistrationN
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-const errand = (activity: string, municipality: string, processKey = 'alcohol-permit'): SupportErrand =>
+const errand = (
+  activity: string,
+  municipality: string,
+  processKey = 'alcohol-permit',
+  number?: string
+): SupportErrand =>
   ({
     id: 'errand-1',
     status: 'ONGOING',
-    parameters: [{ key: 'premisesMunicipalityId', values: [municipality] }],
+    parameters: [
+      { key: 'premisesMunicipalityId', values: [municipality] },
+      ...(number === undefined ? [] : [{ key: 'externalCaseRegistrationNumber', values: [number] }]),
+    ],
     process: { processInstanceId: 'process-1', processStatus: 'WAITING', currentActivityId: activity, processKey },
   } as unknown as SupportErrand);
 
@@ -38,14 +46,25 @@ test.each([
 });
 
 test('a Timrå errand past the review shows the number, locked', () => {
-  const input = renderFor(errand('investigation_phase', '2262')) as HTMLInputElement | null;
+  const input = renderFor(
+    errand('investigation_phase', '2262', 'alcohol-permit', 'TK 2026/42')
+  ) as HTMLInputElement | null;
   expect(input).not.toBeNull();
   expect(input?.disabled).toBe(true);
 });
 
-test.each([
-  ['a Sundsvall errand in the review', errand('review_phase', '2281')],
-  ['a Timrå inspection in the review', errand('review_phase', '2262', 'internal-inspection')],
-])('%s does not show the field', (_, supportErrand) => {
-  expect(renderFor(supportErrand)).toBeNull();
+test('an errand that slipped past the review without a number can still be given one', () => {
+  const input = renderFor(errand('investigation_phase', '2262')) as HTMLInputElement | null;
+  expect(input).not.toBeNull();
+  expect(input?.disabled).toBe(false);
+});
+
+test('a Timrå inspection asks for the number as well, since its protocol carries it', () => {
+  const input = renderFor(errand('review_phase', '2262', 'internal-inspection')) as HTMLInputElement | null;
+  expect(input).not.toBeNull();
+  expect(input?.disabled).toBe(false);
+});
+
+test('a Sundsvall errand in the review does not show the field', () => {
+  expect(renderFor(errand('review_phase', '2281'))).toBeNull();
 });

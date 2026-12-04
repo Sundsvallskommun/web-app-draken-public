@@ -714,6 +714,7 @@ export const getStakeholderOrganizationNumber = (
 
 /** The errand's registry number, which its decision carries under the same name. */
 export const EXTERNAL_CASE_REGISTRATION_NUMBER_KEY = 'externalCaseRegistrationNumber';
+export const EXTERNAL_CASE_REGISTRATION_NUMBER_DISPLAY_NAME = 'Diarienummer';
 /** Same parameter key and name as katla-aot uses when an errand is registered there. */
 export const PREMISES_MUNICIPALITY_KEY = 'premisesMunicipalityId';
 export const PREMISES_MUNICIPALITY_DISPLAY_NAME = 'Kommun';
@@ -723,9 +724,23 @@ const TIMRA_MUNICIPALITY_ID = '2262';
 export const getErrandParameterValue = (parameters: CParameter[] | undefined, key: string): string =>
   parameters?.find((parameter) => parameter.key === key)?.values?.[0] ?? '';
 
+/**
+ * The municipality of the premises, which is the municipality the permit belongs to and the one every document
+ * about it is issued in. An errand registered before the e-service asked for it carries none.
+ */
+export const premisesMunicipalityOf = (parameters: CParameter[] | undefined): string =>
+  getErrandParameterValue(parameters, PREMISES_MUNICIPALITY_KEY);
+
+/**
+ * Which municipality's copy of a template a document of the errand is rendered from, and none for an errand that
+ * names no municipality, which renders in the draken's own as every document always has.
+ */
+export const documentMunicipalityOf = (parameters: CParameter[] | undefined): string | undefined =>
+  premisesMunicipalityOf(parameters) || undefined;
+
 /** Timrå keeps its errands in its own registry, so an errand there needs the registry number. */
 export const requiresExternalCaseRegistrationNumber = (parameters: CParameter[] | undefined): boolean =>
-  getErrandParameterValue(parameters, PREMISES_MUNICIPALITY_KEY) === TIMRA_MUNICIPALITY_ID;
+  premisesMunicipalityOf(parameters) === TIMRA_MUNICIPALITY_ID;
 
 export const lacksRequiredExternalCaseRegistrationNumber = (parameters: CParameter[] | undefined): boolean =>
   requiresExternalCaseRegistrationNumber(parameters) &&

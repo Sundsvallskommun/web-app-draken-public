@@ -204,7 +204,7 @@ export const SupportErrandDecisionTab: FC<{
     ).trim(),
   });
 
-  const { documentTemplate, documentParameters } = useDecisionSave({
+  const { documentTemplate, documentParameters, documentMunicipalityId } = useDecisionSave({
     decision,
     values: form.values,
     unsaved: form.unsaved,
@@ -316,6 +316,7 @@ export const SupportErrandDecisionTab: FC<{
               title={t('common:decision.preview')}
               identifier={documentTemplate}
               parameters={documentParameters}
+              municipalityId={documentMunicipalityId}
             />
           ) : null}
 

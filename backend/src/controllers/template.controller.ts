@@ -1,12 +1,15 @@
+import { HttpException } from '@exceptions/HttpException';
 import { RequestWithUser } from '@interfaces/auth.interface';
 import authMiddleware from '@middlewares/auth.middleware';
 import { validationMiddleware } from '@middlewares/validation.middleware';
 import ApiService from '@services/api.service';
+import { isAOT } from '@services/application.service';
+import { logger } from '@utils/logger';
 import { IsObject, IsOptional, IsString } from 'class-validator';
 import { Body, Controller, Get, HttpCode, Param, Post, QueryParam, Req, UseBefore } from 'routing-controllers';
 import { OpenAPI } from 'routing-controllers-openapi';
 
-import { CASEDATA_NAMESPACE, MUNICIPALITY_ID, SUPPORTMANAGEMENT_NAMESPACE } from '@/config';
+import { CASEDATA_NAMESPACE, HANDLED_MUNICIPALITY_IDS, MUNICIPALITY_ID, SUPPORTMANAGEMENT_NAMESPACE } from '@/config';
 import { apiServiceName } from '@/config/api-config';
 import { DetailedTemplateResponse } from '@/data-contracts/templating/data-contracts';
 
@@ -44,7 +47,60 @@ class TemplateSelector {
   @IsObject()
   @IsOptional()
   parameters!: { [key: string]: string } | { [key: string]: object };
+  /**
+   * Which municipality's copy of the template to render. Left out, the render goes to this application's own
+   * municipality, which is how every other application calls these routes. The three routes that render a
+   * stored template read it; the ones that render a template the caller passes in have no copy to choose and
+   * drop it.
+   */
+  @IsString()
+  @IsOptional()
+  municipalityId?: string;
 }
+
+/** The two municipalities the alcohol and tobacco unit handles the permits of, which its errands belong to. */
+const AOT_MUNICIPALITY_IDS = ['2281', '2262'];
+
+const municipalitiesFromEnv = (HANDLED_MUNICIPALITY_IDS ?? '')
+  .split(',')
+  .map(municipalityId => municipalityId.trim())
+  .filter(Boolean);
+
+/**
+ * AoT handles two municipalities whatever its deployment says, so a missing variable is not allowed to refuse
+ * the render of a Timrå errand's document, which rendered before this field existed. Every other application
+ * handles none until its env names them, and so answers exactly as it did before.
+ */
+const defaultHandledMunicipalities = (): string[] => (isAOT() ? AOT_MUNICIPALITY_IDS : []);
+
+const HANDLED_MUNICIPALITIES = municipalitiesFromEnv.length > 0 ? municipalitiesFromEnv : defaultHandledMunicipalities();
+
+const isHandledMunicipality = (municipalityId: string): boolean =>
+  municipalityId === MUNICIPALITY_ID || HANDLED_MUNICIPALITIES.includes(municipalityId);
+
+/**
+ * The municipality a render goes to. A municipality the unit does not handle is refused rather than passed on,
+ * since the municipality in the url is what picks the copy of the template, and the caller chooses it.
+ */
+const renderMunicipality = (requested: string | undefined): string => {
+  if (!requested) return MUNICIPALITY_ID!;
+  if (!isHandledMunicipality(requested)) {
+    throw new HttpException(400, `Municipality ${requested} is not handled by this application`);
+  }
+  return requested;
+};
+
+/** The municipality travels in the body of the request to this application, and no further. */
+const templateRequest = (selector: TemplateSelector): TemplateSelector =>
+  ({
+    identifier: selector.identifier,
+    content: selector.content,
+    parameters: selector.parameters,
+  }) as TemplateSelector;
+
+const TEMPLATE_NOT_FOUND = 404;
+
+const keepsNoCopy = (failure: unknown): boolean => (failure as HttpException)?.status === TEMPLATE_NOT_FOUND;
 
 interface PdfRender {
   output: string;
@@ -74,16 +130,39 @@ export class TemplateController {
   private apiService = new ApiService();
   SERVICE = apiServiceName('templating');
 
+  private async renderedIn(municipalityId: string, route: string, data: TemplateSelector, req: RequestWithUser): Promise<PdfRender> {
+    const url = `${this.SERVICE}/${municipalityId}/${route}`;
+    const response = await this.apiService.post<PdfRender, TemplateSelector>({ url, data, propagateClientError: true }, req.user);
+    return response.data;
+  }
+
+  /**
+   * The render, from the municipality the caller asks for. A municipality that keeps no copy of the template
+   * answers 404, and this application's own municipality renders it instead, since that is where every
+   * template stands.
+   */
+  private async rendered(route: string, selector: TemplateSelector, req: RequestWithUser): Promise<PdfRender> {
+    const municipalityId = renderMunicipality(selector.municipalityId);
+    const data = templateRequest(selector);
+    if (municipalityId === MUNICIPALITY_ID) {
+      return this.renderedIn(municipalityId, route, data, req);
+    }
+    return this.renderedIn(municipalityId, route, data, req).catch(failure => {
+      if (!keepsNoCopy(failure)) throw failure;
+      logger.warn(`Template '${selector.identifier}' has no copy in ${municipalityId}, rendering it in ${MUNICIPALITY_ID}`);
+      return this.renderedIn(MUNICIPALITY_ID!, route, data, req);
+    });
+  }
+
   @Post('/templates/phrases')
   @OpenAPI({ summary: 'Fetch phrases for decision' })
   @UseBefore(authMiddleware)
   async templatePhrases(@Req() req: RequestWithUser, @Body() templateSelector: TemplateSelector): Promise<ResponseData> {
     const url = `${this.SERVICE}/${MUNICIPALITY_ID}/render`;
-    const res = await this.apiService
-      .post<PdfRender, TemplateSelector>({ url, data: templateSelector, propagateClientError: true }, req.user)
-      .catch(e => {
-        throw e;
-      });
+    const res = await this.apiService.post<PdfRender, TemplateSelector>(
+      { url, data: templateRequest(templateSelector), propagateClientError: true },
+      req.user,
+    );
     return { data: { content: res.data.output }, message: 'success' } as ResponseData;
   }
 
@@ -102,13 +181,7 @@ export class TemplateController {
   @OpenAPI({ summary: 'Render html preview of decision from stored template' })
   @UseBefore(authMiddleware, validationMiddleware(TemplateSelector, 'body'))
   async decisionPreviewHtml(@Req() req: RequestWithUser, @Body() templateSelector: TemplateSelector): Promise<{ data: PdfRender; message: string }> {
-    const url = `${this.SERVICE}/${MUNICIPALITY_ID}/render`;
-    const response = await this.apiService
-      .post<PdfRender, TemplateSelector>({ url, data: templateSelector, propagateClientError: true }, req.user)
-      .catch(e => {
-        throw e;
-      });
-    return { data: response.data, message: `Decision HTML rendered` };
+    return { data: await this.rendered('render', templateSelector, req), message: `Decision HTML rendered` };
   }
 
   @Post('/render/pdf')
@@ -116,13 +189,7 @@ export class TemplateController {
   @OpenAPI({ summary: 'Render pdf preview of decision from stored template' })
   @UseBefore(authMiddleware, validationMiddleware(TemplateSelector, 'body'))
   async decisionPreviewPdf(@Req() req: RequestWithUser, @Body() templateSelector: TemplateSelector): Promise<{ data: PdfRender; message: string }> {
-    const url = `${this.SERVICE}/${MUNICIPALITY_ID}/render/pdf`;
-    const response = await this.apiService
-      .post<PdfRender, TemplateSelector>({ url, data: templateSelector, propagateClientError: true }, req.user)
-      .catch(e => {
-        throw e;
-      });
-    return { data: response.data, message: `Decision PDF rendered` };
+    return { data: await this.rendered('render/pdf', templateSelector, req), message: `Decision PDF rendered` };
   }
 
   @Post('/render/pdf/preview')
@@ -133,9 +200,7 @@ export class TemplateController {
     @Req() req: RequestWithUser,
     @Body() templateSelector: TemplateSelector,
   ): Promise<{ data: PdfRender; message: string }> {
-    const url = `${this.SERVICE}/${MUNICIPALITY_ID}/render/pdf/preview`;
-    const response = await this.apiService.post<PdfRender, TemplateSelector>({ url, data: templateSelector, propagateClientError: true }, req.user);
-    return { data: response.data, message: 'Watermarked PDF rendered' };
+    return { data: await this.rendered('render/pdf/preview', templateSelector, req), message: 'Watermarked PDF rendered' };
   }
 
   @Post('/render/direct/pdf')
@@ -147,11 +212,10 @@ export class TemplateController {
     @Body() templateSelector: TemplateSelector,
   ): Promise<{ data: PdfRender; message: string }> {
     const url = `${this.SERVICE}/${MUNICIPALITY_ID}/render/direct/pdf`;
-    const response = await this.apiService
-      .post<PdfRender, TemplateSelector>({ url, data: templateSelector, propagateClientError: true }, req.user)
-      .catch(e => {
-        throw e;
-      });
+    const response = await this.apiService.post<PdfRender, TemplateSelector>(
+      { url, data: templateRequest(templateSelector), propagateClientError: true },
+      req.user,
+    );
     return { data: response.data, message: `Decision PDF rendered` };
   }
 
