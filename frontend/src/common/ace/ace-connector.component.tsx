@@ -50,6 +50,24 @@ const logAceEvent = (text: string) => {
 const contactDataKeys = (message: AceScreenPopMessage | undefined): string =>
   Object.keys(message?.contact?.contactData ?? {}).join(', ') || 'inga';
 
+/**
+ * Which events this version of ACE's JS API offers, e.g. whether work items have one of their own.
+ * Telia's bundle is not ours: whatever it is, listing it must never throw.
+ */
+const describeJsApiEvents = (jsApi: AceJSApi): string => {
+  try {
+    const events: string[] = [];
+    for (const key in jsApi) {
+      if (/^on[A-Z]/.test(key)) {
+        events.push(key);
+      }
+    }
+    return events.sort().join(', ') || 'inga hittades';
+  } catch {
+    return 'kunde inte listas';
+  }
+};
+
 const screenPopOutcome = (
   message: AceScreenPopMessage | undefined,
   caller: AceCaller | null,
@@ -316,13 +334,6 @@ export const AceConnector: React.FC = () => {
       }
       // The JS API may have connected before this mount, e.g. when the effect runs again.
       updateStatus(jsApiConnection);
-      // Which events this version of ACE's JS API offers, e.g. whether work items have one of their own.
-      logAceEvent(
-        `JS API-händelser: ${Object.keys(jsApi)
-          .filter((key) => /^on[A-Z]/.test(key))
-          .sort()
-          .join(', ')}`
-      );
       const connected = (event: string) => () => {
         logAceEvent(event);
         updateStatus('connected');
@@ -380,6 +391,8 @@ export const AceConnector: React.FC = () => {
       if (jsApi.onPopupDisconnected) {
         removeListeners.push(jsApi.onPopupDisconnected(disconnected('onPopupDisconnected')));
       }
+      // Only once every listener is registered: the diagnostics must never keep ACE from connecting.
+      logAceEvent(`JS API-händelser: ${describeJsApiEvents(jsApi)}`);
       if (config.mode === 'mock') {
         // The development mock plays ACE Interact logging in, now that this tab listens.
         window.drakenAceMock?.connect();

@@ -66,6 +66,26 @@ export class AceDriver {
     });
   }
 
+  /**
+   * Makes the JS API refuse to list its properties, as a bundle that proxies ACE Interact may.
+   * Call after serveJsApi and before navigating.
+   */
+  async hideJsApiProperties(): Promise<void> {
+    await this.page.context().addInitScript(() => {
+      const refuse = () => {
+        throw new Error('The JS API cannot be listed');
+      };
+      Object.defineProperty(window, 'ACE', {
+        configurable: true,
+        get: () => undefined,
+        set: (ace: { JSApi: object }) => {
+          const JSApi = new Proxy(ace.JSApi, { ownKeys: refuse, getOwnPropertyDescriptor: refuse });
+          Object.defineProperty(window, 'ACE', { configurable: true, writable: true, value: { ...ace, JSApi } });
+        },
+      });
+    });
+  }
+
   /** Removes the Web Locks API in every tab, as in a browser without it. Call before navigating. */
   async removeWebLocks(): Promise<void> {
     await this.page.context().addInitScript(() => {

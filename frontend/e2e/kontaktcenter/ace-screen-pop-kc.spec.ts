@@ -390,6 +390,31 @@ test.describe('ACE screen pop', () => {
     });
   });
 
+  test('connects to ACE and handles calls also when the JS API cannot be listed', async ({
+    page,
+    ace,
+    dismissCookieConsent,
+  }) => {
+    await ace.serveJsApi();
+    await ace.hideJsApiProperties();
+    await mockKcCallFlow(page.context());
+    const logs: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().startsWith('[ACE]')) {
+        logs.push(message.text());
+      }
+    });
+
+    await openOverview(page, dismissCookieConsent);
+    await ace.waitUntilListening();
+    await ace.connect();
+
+    await expect(ace.status).toContainText('ACE ansluten');
+    await expect.poll(() => logs).toContain('[ACE] JS API-händelser: kunde inte listas');
+    const errandPage = await ace.acceptCall();
+    await expect(errandOwner(errandPage).card).toBeVisible();
+  });
+
   test('Draken works as usual when the ACE JS API cannot be loaded', async ({ page, ace, dismissCookieConsent }) => {
     await ace.blockJsApi();
     await mockKcSession(page);
