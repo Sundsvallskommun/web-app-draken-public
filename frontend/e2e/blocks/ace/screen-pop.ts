@@ -40,3 +40,33 @@ export const screenPopMessage = ({
     },
   },
 });
+
+export interface WorkItemOptions {
+  /** Sent as contactData.contentUrl, the link Support Management sends with the work item; null sends none. */
+  url?: string | null;
+  contactType?: string;
+  contactId?: number;
+}
+
+/**
+ * Builds the ACE screen pop for a work item the case worker opens, shaped after what Support
+ * Management sends to ACE (AddWorkItemRequest). Each message gets a new contactId unless one is given.
+ */
+export const workItemMessage = ({
+  url = null,
+  contactType = 'workitem',
+  contactId = nextContactId++,
+}: WorkItemOptions) => ({
+  popEvent: 'afterNormalAccept',
+  contact: {
+    contactId,
+    contactStatus: 'active',
+    currentContactsType: contactType,
+    contactData: {
+      subject: 'Nytt ärende i Draken',
+      workItem: 'Öppna ärendet i Draken',
+      workitemSource: 'draken',
+      ...(url === null ? {} : { contentUrl: url }),
+    },
+  },
+});
