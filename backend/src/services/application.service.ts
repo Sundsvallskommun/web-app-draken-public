@@ -4,6 +4,8 @@ export const isPT = () => process.env.APPLICATION === 'PT';
 
 export const isMEX = () => process.env.APPLICATION === 'MEX';
 
+export const isAOT = () => process.env.APPLICATION === 'AOT';
+
 const CONTACTSUNDSVALL_NAMESPACE = 'CONTACTSUNDSVALL';
 
 // True when this deployment is the Kontakt Sundsvall drake: APPLICATION=KC AND the CONTACTSUNDSVALL

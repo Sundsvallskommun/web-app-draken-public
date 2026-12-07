@@ -7,6 +7,7 @@ import { saveSupportAttachments } from '@supportmanagement/services/support-atta
 import {
   type CertificateDecision,
   decisionDocumentFileName,
+  decisionDocumentMunicipalityId,
   decisionDocumentTemplate,
   type DecisionOrigin,
   type DecisionParameterInput,
@@ -65,6 +66,8 @@ export interface DecisionSave {
   documentTemplate: string | undefined;
   /** What the preview renders, which is what the document will be given. */
   documentParameters: Record<string, string | string[]>;
+  /** Which municipality's copy of the document to render; undefined for a document that has only one. */
+  documentMunicipalityId: string | undefined;
 }
 
 /** The decision's own fields as they are saved, in the shape a write of them takes, so the two can be compared. */
@@ -189,6 +192,7 @@ export const useDecisionSave = ({
   };
 
   const documentTemplate = decisionDocumentTemplate(permit.type, outcome);
+  const documentMunicipalityId = decisionDocumentMunicipalityId(permit.type, supportErrand);
   const documentParameters = supportErrand
     ? toDecisionDocumentParameters(permit.type, parameterInput(supportErrand), certificateDecision)
     : {};
@@ -317,5 +321,5 @@ export const useDecisionSave = ({
     return () => setDecisionDocumentFiler(undefined);
   }, [documentFiler, setDecisionDocumentFiler]);
 
-  return { documentTemplate, documentParameters };
+  return { documentTemplate, documentParameters, documentMunicipalityId };
 };

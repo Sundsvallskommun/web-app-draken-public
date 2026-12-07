@@ -690,6 +690,34 @@ test('the protocol is rendered from the saved answers and control points, and fi
   expect(getSupportAttachments).toHaveBeenCalled();
 });
 
+test('a protocol for premises in Timrå is rendered from Timrås own copy of the template', async () => {
+  useSupportStore.setState({
+    supportErrand: {
+      ...state().supportErrand,
+      parameters: [{ key: 'premisesMunicipalityId', values: ['2262'] }],
+    } as never,
+  });
+  mount();
+  await screen.findByDisplayValue('Ålderskontroll');
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Skapa tillsynsprotokoll' }));
+  });
+
+  expect(vi.mocked(renderTemplatePdf).mock.calls[0][2]).toBe('2262');
+});
+
+test('a protocol for an errand without a municipality is rendered as before, in the drakens own', async () => {
+  mount();
+  await screen.findByDisplayValue('Ålderskontroll');
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Skapa tillsynsprotokoll' }));
+  });
+
+  expect(vi.mocked(renderTemplatePdf).mock.calls[0][2]).toBeUndefined();
+});
+
 test('the observations of a deficient area are marked under it in the protocol', async () => {
   vi.mocked(getSupportMeasures).mockResolvedValue([
     ...measures,

@@ -202,7 +202,12 @@ test('the order is without remarks while no area is deficient', () => {
 
 test('the protocol is rendered in Templating by the template identifier', async () => {
   await expect(renderInspectionProtocol(internal, { caseNumber: 'X' })).resolves.toBe('by-identifier');
-  expect(renderTemplatePdf).toHaveBeenCalledWith('aot-internal-inspection-protocol', { caseNumber: 'X' });
+  expect(renderTemplatePdf).toHaveBeenCalledWith('aot-internal-inspection-protocol', { caseNumber: 'X' }, undefined);
+});
+
+test('the protocol is rendered in the municipality it is given, which is the premises municipality', async () => {
+  await renderInspectionProtocol(internal, { caseNumber: 'X' }, '2262');
+  expect(renderTemplatePdf).toHaveBeenLastCalledWith('aot-internal-inspection-protocol', { caseNumber: 'X' }, '2262');
 });
 
 test('the file is named after the errand and the inspection date', () => {

@@ -6,11 +6,7 @@ import { LegalEntityEngagement } from 'src/data-contracts/backend/data-contracts
 
 import type { ChosenCompany } from '../components/support-errand/company-engagements/company-engagement-choice.component';
 import type { SupportErrand, SupportStakeholderFormModel } from './support-errand-service';
-import {
-  getErrandParameterValue,
-  getStakeholderOrganizationNumber,
-  PREMISES_MUNICIPALITY_KEY,
-} from './support-errand-service';
+import { getStakeholderOrganizationNumber, premisesMunicipalityOf } from './support-errand-service';
 import { premisesValue } from './support-form-value-service';
 import {
   engagementIsPerson,
@@ -328,12 +324,16 @@ const MUNICIPALITY_OF_CODE: Record<string, string> = {
 const MUNICIPALITY_WITHOUT_A_CODE = 'Sundsvalls kommun';
 
 const municipalityOfErrand = (errand: SupportErrand | undefined): string =>
-  MUNICIPALITY_OF_CODE[getErrandParameterValue(errand?.parameters, PREMISES_MUNICIPALITY_KEY)] ??
-  MUNICIPALITY_WITHOUT_A_CODE;
+  MUNICIPALITY_OF_CODE[premisesMunicipalityOf(errand?.parameters)] ?? MUNICIPALITY_WITHOUT_A_CODE;
 
 /**
  * The authority asking, which is the alcohol and tobacco unit itself. It handles the permits of
  * every municipality the e-service offers, so it is the same whichever one the errand names.
+ *
+ * A referral is therefore rendered in the draken's own municipality and not in the municipality of the premises,
+ * even though the certificates are rendered there: the letter is the unit's own, and the municipality it asks
+ * about travels as a parameter. Templating keeps a copy of the referrals per municipality too, and they are
+ * deliberately left unused.
  */
 const REQUESTER = {
   requesterAuthority: 'Sundsvalls kommun, Individ- och arbetsmarknadsförvaltningen, Alkohol- och tobaksenheten',

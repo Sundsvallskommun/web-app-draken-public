@@ -4,16 +4,19 @@ import type { Asset } from '@common/interfaces/asset';
 import { linkSupportErrands } from '@common/services/relations-service';
 import { schemaNameForErrand } from '@supportmanagement/services/support-errand-schema-service';
 import {
+  EXTERNAL_CASE_REGISTRATION_NUMBER_DISPLAY_NAME,
+  EXTERNAL_CASE_REGISTRATION_NUMBER_KEY,
   getErrandParameterValue,
   getSupportErrandById,
   initiateSupportErrand,
   PREMISES_MUNICIPALITY_DISPLAY_NAME,
   PREMISES_MUNICIPALITY_KEY,
+  type SupportErrand,
   upsertErrandParameter,
 } from '@supportmanagement/services/support-errand-service';
 import type { SupportMetadata } from '@supportmanagement/services/support-metadata-service';
 import { isPbi } from '@supportmanagement/services/support-pbi-service';
-import type { CSupportStakeholder } from 'src/data-contracts/backend/data-contracts';
+import type { CParameter, CSupportStakeholder } from 'src/data-contracts/backend/data-contracts';
 
 import type { CustomerPlace, PartyAssetValue } from './customer-service';
 
@@ -98,6 +101,24 @@ export const linkInspectionToPermit = (
     .catch(() => false);
 };
 
+/**
+ * What the tillsyn takes from the permit errand
+ */
+const inheritedParameters = (source: SupportErrand): CParameter[] => {
+  const municipality = upsertErrandParameter(
+    [],
+    PREMISES_MUNICIPALITY_KEY,
+    getErrandParameterValue(source.parameters, PREMISES_MUNICIPALITY_KEY),
+    PREMISES_MUNICIPALITY_DISPLAY_NAME
+  );
+  return upsertErrandParameter(
+    municipality,
+    EXTERNAL_CASE_REGISTRATION_NUMBER_KEY,
+    getErrandParameterValue(source.parameters, EXTERNAL_CASE_REGISTRATION_NUMBER_KEY),
+    EXTERNAL_CASE_REGISTRATION_NUMBER_DISPLAY_NAME
+  );
+};
+
 export interface CreatedInspection {
   errandNumber: string;
   /** False when the errand was created but the link to the permit errand was not, which the handler is told. */
@@ -126,12 +147,7 @@ export const createInspectionErrand = async (
 
   const created = await initiateSupportErrand(municipalityId, {
     labels,
-    parameters: upsertErrandParameter(
-      [],
-      PREMISES_MUNICIPALITY_KEY,
-      getErrandParameterValue(source.parameters, PREMISES_MUNICIPALITY_KEY),
-      PREMISES_MUNICIPALITY_DISPLAY_NAME
-    ),
+    parameters: inheritedParameters(source),
     stakeholders: (source.stakeholders ?? [])
       .filter((stakeholder) => stakeholder.role === 'PRIMARY' || isPbi(stakeholder))
       .map(stakeholderCopy),

@@ -10,6 +10,8 @@ interface TemplatePdfPreviewProps {
   debounceMs?: number;
   watermarked?: boolean;
   title?: string;
+  /** Which municipality's copy of the template to render. Left out, the draken's own. */
+  municipalityId?: string;
 }
 
 export const TemplatePdfPreview: React.FC<TemplatePdfPreviewProps> = ({
@@ -18,6 +20,7 @@ export const TemplatePdfPreview: React.FC<TemplatePdfPreviewProps> = ({
   debounceMs = 800,
   watermarked = false,
   title = 'Mallförhandsgranskning',
+  municipalityId,
 }) => {
   const [pdfBase64, setPdfBase64] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
@@ -44,7 +47,7 @@ export const TemplatePdfPreview: React.FC<TemplatePdfPreviewProps> = ({
       const requestId = ++requestIdRef.current;
       try {
         const render = watermarked ? renderTemplatePdfPreview : renderTemplatePdf;
-        const result = await render(identifier, parameters);
+        const result = await render(identifier, parameters, municipalityId);
         if (requestIdRef.current !== requestId) return;
         setPdfBase64(result);
       } catch {
@@ -64,7 +67,7 @@ export const TemplatePdfPreview: React.FC<TemplatePdfPreviewProps> = ({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identifier, JSON.stringify(parameters), debounceMs, watermarked]);
+  }, [identifier, JSON.stringify(parameters), debounceMs, watermarked, municipalityId]);
 
   if (!identifier) {
     return null;

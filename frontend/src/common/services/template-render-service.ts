@@ -6,16 +6,23 @@ import type { Render, TemplateSelector } from '../interfaces/template';
 const renderedPdf = (
   route: string,
   identifier: string,
-  parameters: { [key: string]: string | Object }
+  parameters: { [key: string]: string | Object },
+  municipalityId?: string
 ): Promise<string> =>
   apiService
-    .post<ApiResponse<Render>, TemplateSelector>(route, { identifier, parameters })
+    .post<ApiResponse<Render>, TemplateSelector>(route, { identifier, parameters, municipalityId })
     .then((res) => res.data.data.output);
 
+/**
+ * The municipality is the one whose copy of the template to render, and the errand's premises municipality is
+ * what decides it. Left out, the render goes to the draken's own municipality, which is where every template
+ * stands; a municipality that keeps no copy renders there too.
+ */
 export const renderTemplatePdf = (
   identifier: string,
-  parameters: { [key: string]: string | Object }
-): Promise<string> => renderedPdf('render/pdf', identifier, parameters);
+  parameters: { [key: string]: string | Object },
+  municipalityId?: string
+): Promise<string> => renderedPdf('render/pdf', identifier, parameters, municipalityId);
 
 const textOfBase64 = (value: string): string =>
   new TextDecoder().decode(Uint8Array.from(window.atob(value), (character) => character.charCodeAt(0)));
@@ -31,5 +38,6 @@ const base64OfText = (text: string): string =>
 
 export const renderTemplatePdfPreview = (
   identifier: string,
-  parameters: { [key: string]: string | Object }
-): Promise<string> => renderedPdf('render/pdf/preview', identifier, parameters);
+  parameters: { [key: string]: string | Object },
+  municipalityId?: string
+): Promise<string> => renderedPdf('render/pdf/preview', identifier, parameters, municipalityId);

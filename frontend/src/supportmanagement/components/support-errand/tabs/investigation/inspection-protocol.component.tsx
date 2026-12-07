@@ -18,7 +18,11 @@ import {
   getSupportAttachments,
   saveSupportAttachments,
 } from '@supportmanagement/services/support-attachment-service';
-import { isSupportErrandLocked, type SupportErrand } from '@supportmanagement/services/support-errand-service';
+import {
+  documentMunicipalityOf,
+  isSupportErrandLocked,
+  type SupportErrand,
+} from '@supportmanagement/services/support-errand-service';
 import {
   inspectionProtocolFileName,
   type InspectionProtocolValues,
@@ -384,7 +388,11 @@ export const InspectionProtocol: FC<{
         saved.baseline.controlPoints,
         saved.baseline.observations
       );
-      const pdf = await renderInspectionProtocol(template, parameters);
+      const pdf = await renderInspectionProtocol(
+        template,
+        parameters,
+        documentMunicipalityOf(supportErrand.parameters)
+      );
       const file = pdfFileFromBase64(
         pdf,
         inspectionProtocolFileName(supportErrand.errandNumber, dayjs().format('YYYY-MM-DD'))

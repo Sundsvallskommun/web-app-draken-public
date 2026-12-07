@@ -119,6 +119,30 @@ test('the underlay is rendered from what the errand holds, and the button then o
   expect(parameters.applicant.name).toBe('Färjas i Tynderö AB');
 });
 
+test('an underlay for premises in Timrå is rendered from Timrås own copy of the template', async () => {
+  useSupportStore.setState({
+    supportErrand: {
+      ...useSupportStore.getState().supportErrand,
+      parameters: [{ key: 'premisesMunicipalityId', values: ['2262'] }],
+    } as never,
+  });
+  mount();
+
+  fireEvent.click(button());
+
+  await waitFor(() => expect(renderInvestigationBasisPreview).toHaveBeenCalled());
+  expect(vi.mocked(renderInvestigationBasisPreview).mock.calls[0][2]).toBe('2262');
+});
+
+test('an underlay for an errand that names no municipality renders in the drakens own', async () => {
+  mount();
+
+  fireEvent.click(button());
+
+  await waitFor(() => expect(renderInvestigationBasisPreview).toHaveBeenCalled());
+  expect(vi.mocked(renderInvestigationBasisPreview).mock.calls[0][2]).toBeUndefined();
+});
+
 test('pressing update renders the underlay as the errand now stands', async () => {
   mount();
   fireEvent.click(button());
