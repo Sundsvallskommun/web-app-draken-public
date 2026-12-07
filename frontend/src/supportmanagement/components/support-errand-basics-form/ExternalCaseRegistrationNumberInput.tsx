@@ -18,11 +18,12 @@ import { useFormContext, UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
 /**
- * The number from Timrå's registry, saved as an errand parameter. A Timrå errand shows it at every step and
- * cannot leave the review without it (the process step button waits for it). After the review the
- * number is locked, like the municipality, unless it never got one: an errand that slipped past without it is
- * held by the process, and the handler has to be able to fill it in. An inspection asks for it too, since the
- * process prints it on the protocol it files when the investigation is completed and stops without it.
+ * The number from an external municipality registry, saved as an errand parameter.
+ * An external municipality errand shows it at every step and cannot leave the review without it
+ * (the process step button waits for it). After the review the number is locked, like the municipality
+ * unless it never got one: an errand that slipped past without it is held by the process, and the
+ * handler has to be able to fill it in. An inspection asks for it too, since the process prints it on
+ * the protocol it files when the investigation is completed and stops without it.
  */
 export const ExternalCaseRegistrationNumberInput: FC<{ supportErrand: SupportErrand }> = ({ supportErrand }) => {
   const { t } = useTranslation();

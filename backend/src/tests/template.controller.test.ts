@@ -5,19 +5,14 @@ import { TemplateController } from '@/controllers/template.controller';
 import { mockReq } from './helpers/http';
 import { mockHandledMunicipalityId, mockMunicipalityId } from './helpers/mock-data';
 
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.resetModules();
-});
-
 const selector = {
   identifier: 'referral-enforcement-authority',
   content: '',
   parameters: { caseNumber: 'AOT-26100008' },
 };
 
-const makeController = (given?: TemplateController) => {
-  const controller = given ?? new TemplateController();
+const makeController = () => {
+  const controller = new TemplateController();
   const api = {
     post: vi.fn(async (_config: { url?: string; data?: unknown; propagateClientError?: boolean }) => ({
       data: { output: 'JVBERi0xLg==' },
@@ -116,26 +111,10 @@ describe('rendering the copy of another municipality', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
-  it('handles Timrå in the AoT drake even when no variable names it, so a deployment that says nothing still renders its copies', async () => {
-    vi.stubEnv('APPLICATION', 'AOT');
-    vi.stubEnv('HANDLED_MUNICIPALITY_IDS', '');
-    vi.resetModules();
-    const { TemplateController: freshController } = await import('@/controllers/template.controller');
-    const { controller, api } = makeController(new freshController());
+  it('refuses a municipality the application does not handle before asking the templating service for anything', async () => {
+    const { controller, api } = makeController();
 
-    await controller.previewPdfWithWatermark(mockReq(), { ...selector, municipalityId: '2262' });
-
-    expect(api.post.mock.calls[0][0].url).toContain('2262/render/pdf/preview');
-  });
-
-  it('handles no other municipality in a drake whose variable names none, so every other drake answers as before', async () => {
-    vi.stubEnv('APPLICATION', 'KC');
-    vi.stubEnv('HANDLED_MUNICIPALITY_IDS', '');
-    vi.resetModules();
-    const { TemplateController: freshController } = await import('@/controllers/template.controller');
-    const { controller, api } = makeController(new freshController());
-
-    await expect(controller.previewPdfWithWatermark(mockReq(), { ...selector, municipalityId: mockHandledMunicipalityId })).rejects.toMatchObject({
+    await expect(controller.previewPdfWithWatermark(mockReq(), { ...selector, municipalityId: '2260' })).rejects.toMatchObject({
       status: 400,
     });
     expect(api.post).not.toHaveBeenCalled();

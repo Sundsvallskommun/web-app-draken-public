@@ -3,13 +3,13 @@ import { RequestWithUser } from '@interfaces/auth.interface';
 import authMiddleware from '@middlewares/auth.middleware';
 import { validationMiddleware } from '@middlewares/validation.middleware';
 import ApiService from '@services/api.service';
-import { isAOT } from '@services/application.service';
+import { renderMunicipality } from '@services/municipality.service';
 import { logger } from '@utils/logger';
 import { IsObject, IsOptional, IsString } from 'class-validator';
 import { Body, Controller, Get, HttpCode, Param, Post, QueryParam, Req, UseBefore } from 'routing-controllers';
 import { OpenAPI } from 'routing-controllers-openapi';
 
-import { CASEDATA_NAMESPACE, HANDLED_MUNICIPALITY_IDS, MUNICIPALITY_ID, SUPPORTMANAGEMENT_NAMESPACE } from '@/config';
+import { CASEDATA_NAMESPACE, MUNICIPALITY_ID, SUPPORTMANAGEMENT_NAMESPACE } from '@/config';
 import { apiServiceName } from '@/config/api-config';
 import { DetailedTemplateResponse } from '@/data-contracts/templating/data-contracts';
 
@@ -57,38 +57,6 @@ class TemplateSelector {
   @IsOptional()
   municipalityId?: string;
 }
-
-/** The two municipalities the alcohol and tobacco unit handles the permits of, which its errands belong to. */
-const AOT_MUNICIPALITY_IDS = ['2281', '2262'];
-
-const municipalitiesFromEnv = (HANDLED_MUNICIPALITY_IDS ?? '')
-  .split(',')
-  .map(municipalityId => municipalityId.trim())
-  .filter(Boolean);
-
-/**
- * AoT handles two municipalities whatever its deployment says, so a missing variable is not allowed to refuse
- * the render of a Timrå errand's document, which rendered before this field existed. Every other application
- * handles none until its env names them, and so answers exactly as it did before.
- */
-const defaultHandledMunicipalities = (): string[] => (isAOT() ? AOT_MUNICIPALITY_IDS : []);
-
-const HANDLED_MUNICIPALITIES = municipalitiesFromEnv.length > 0 ? municipalitiesFromEnv : defaultHandledMunicipalities();
-
-const isHandledMunicipality = (municipalityId: string): boolean =>
-  municipalityId === MUNICIPALITY_ID || HANDLED_MUNICIPALITIES.includes(municipalityId);
-
-/**
- * The municipality a render goes to. A municipality the unit does not handle is refused rather than passed on,
- * since the municipality in the url is what picks the copy of the template, and the caller chooses it.
- */
-const renderMunicipality = (requested: string | undefined): string => {
-  if (!requested) return MUNICIPALITY_ID!;
-  if (!isHandledMunicipality(requested)) {
-    throw new HttpException(400, `Municipality ${requested} is not handled by this application`);
-  }
-  return requested;
-};
 
 /** The municipality travels in the body of the request to this application, and no further. */
 const templateRequest = (selector: TemplateSelector): TemplateSelector =>
