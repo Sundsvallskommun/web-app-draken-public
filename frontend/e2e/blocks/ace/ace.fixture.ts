@@ -101,13 +101,6 @@ export class AceDriver {
     return message;
   }
 
-  /** Opens a work item with a link and returns the tab Draken opens the errand in. */
-  async openWorkItem(options: WorkItemOptions): Promise<Page> {
-    const [errandPage] = await Promise.all([this.page.context().waitForEvent('page'), this.workItem(options)]);
-    await errandPage.waitForLoadState('domcontentloaded');
-    return errandPage;
-  }
-
   /** Sends an accepted, identified call and returns the tab Draken opens the new errand in. */
   async acceptCall(options?: ScreenPopOptions): Promise<Page> {
     const [errandPage] = await Promise.all([this.page.context().waitForEvent('page'), this.screenPop(options)]);
