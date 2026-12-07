@@ -66,9 +66,7 @@ const templateRequest = (selector: TemplateSelector): TemplateSelector =>
     parameters: selector.parameters,
   }) as TemplateSelector;
 
-const TEMPLATE_NOT_FOUND = 404;
-
-const keepsNoCopy = (failure: unknown): boolean => (failure as HttpException)?.status === TEMPLATE_NOT_FOUND;
+const keepsNoCopy = (failure: unknown): boolean => (failure as HttpException)?.status === 400;
 
 interface PdfRender {
   output: string;
@@ -115,8 +113,8 @@ export class TemplateController {
     if (municipalityId === MUNICIPALITY_ID) {
       return this.renderedIn(municipalityId, route, data, req);
     }
-    return this.renderedIn(municipalityId, route, data, req).catch(failure => {
-      if (!keepsNoCopy(failure)) throw failure;
+    return this.renderedIn(municipalityId, route, data, req).catch(error_ => {
+      if (!keepsNoCopy(error_)) throw error_;
       logger.warn(`Template '${selector.identifier}' has no copy in ${municipalityId}, rendering it in ${MUNICIPALITY_ID}`);
       return this.renderedIn(MUNICIPALITY_ID!, route, data, req);
     });
