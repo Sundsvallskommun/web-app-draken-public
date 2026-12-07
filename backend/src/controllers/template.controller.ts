@@ -66,7 +66,7 @@ const templateRequest = (selector: TemplateSelector): TemplateSelector =>
     parameters: selector.parameters,
   }) as TemplateSelector;
 
-const keepsNoCopy = (failure: unknown): boolean => (failure as HttpException)?.status === 400;
+const keepsNoCopy = (failure: unknown): boolean => (failure as HttpException)?.status === 404;
 
 interface PdfRender {
   output: string;
