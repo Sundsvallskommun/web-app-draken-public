@@ -22,8 +22,9 @@ import { useTranslation } from 'react-i18next';
  * An external municipality errand shows it at every step and cannot leave the review without it
  * (the process step button waits for it). After the review the number is locked, like the municipality
  * unless it never got one: an errand that slipped past without it is held by the process, and the
- * handler has to be able to fill it in. An inspection asks for it too, since the process prints it on
- * the protocol it files when the investigation is completed and stops without it.
+ * handler has to be able to fill it in. Whether it got one is read off the errand as saved, so the field does
+ * not lock itself on the first character typed into it. An inspection asks for it too, since the process prints
+ * it on the protocol it files when the investigation is completed and stops without it.
  */
 export const ExternalCaseRegistrationNumberInput: FC<{ supportErrand: SupportErrand }> = ({ supportErrand }) => {
   const { t } = useTranslation();
@@ -31,7 +32,7 @@ export const ExternalCaseRegistrationNumberInput: FC<{ supportErrand: SupportErr
   const parameters = watch('parameters');
   const process = getSupportErrandProcess(supportErrand);
   const numberStandsAfterTheReview =
-    supportProcessIsPastReview(process) && !lacksRequiredExternalCaseRegistrationNumber(parameters);
+    supportProcessIsPastReview(process) && !lacksRequiredExternalCaseRegistrationNumber(supportErrand.parameters);
 
   if (!requiresExternalCaseRegistrationNumber(parameters)) {
     return null;

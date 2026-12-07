@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { SupportErrand } from '@supportmanagement/services/support-errand-service';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { FC, PropsWithChildren } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -57,6 +57,15 @@ test('an errand that slipped past the review without a number can still be given
   const input = renderFor(errand('investigation_phase', '2262')) as HTMLInputElement | null;
   expect(input).not.toBeNull();
   expect(input?.disabled).toBe(false);
+});
+
+test('the number can be typed one character at a time, not only pasted whole', () => {
+  const input = renderFor(errand('investigation_phase', '2262')) as HTMLInputElement;
+
+  fireEvent.change(input, { target: { value: 'T' } });
+
+  expect(input.disabled).toBe(false);
+  expect(input.value).toBe('T');
 });
 
 test('a Timrå inspection asks for the number as well, since its protocol carries it', () => {
