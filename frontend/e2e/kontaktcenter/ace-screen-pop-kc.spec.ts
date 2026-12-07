@@ -363,6 +363,7 @@ test.describe('ACE screen pop', () => {
 
         await ace.openWorkItem({ url: workItemLink(baseURL) });
         await ace.workItem({ url: null });
+        await ace.screenPop({ contactType: 'chat', personNumber: null, phoneNumber: null });
 
         await expect
           .poll(() => logs)
@@ -370,6 +371,7 @@ test.describe('ACE screen pop', () => {
             expect.arrayContaining([
               '[ACE] onScreenPop afterNormalAccept (workitem): öppnar ärendet från länken',
               '[ACE] onScreenPop afterNormalAccept (workitem): länk saknas (nycklar: subject, workItem, workitemSource)',
+              '[ACE] onScreenPop afterNormalAccept (chat): ignorerad (nycklar: Entrance, contactSourceType, direction, media)',
             ])
           );
         expect(logs.join('\n')).not.toContain(workItemLink(baseURL));

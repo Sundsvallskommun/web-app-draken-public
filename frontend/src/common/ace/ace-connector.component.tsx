@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react';
 
 import { AceConfig, getAceConfig } from './ace-config';
 import { markContactHandled } from './ace-handled-contacts';
-import { AceJSApi } from './ace-jsapi.types';
+import { AceJSApi, AceScreenPopMessage } from './ace-jsapi.types';
 import { installAceMock } from './ace-mock';
 import { ACE_CALLER_PARAM, createPendingCallers, removeStoredCallers } from './ace-pending-caller';
 import { AceCaller, parseScreenPop } from './ace-screen-pop';
@@ -46,9 +46,17 @@ const logAceEvent = (text: string) => {
   }
 };
 
-const screenPopOutcome = (caller: AceCaller | null, isNewContact: boolean): string => {
+/** The names of the event's contact data keys, never their values, so the log shows what ACE sent. */
+const contactDataKeys = (message: AceScreenPopMessage | undefined): string =>
+  Object.keys(message?.contact?.contactData ?? {}).join(', ') || 'inga';
+
+const screenPopOutcome = (
+  message: AceScreenPopMessage | undefined,
+  caller: AceCaller | null,
+  isNewContact: boolean
+): string => {
   if (!caller) {
-    return 'ignorerad';
+    return `ignorerad (nycklar: ${contactDataKeys(message)})`;
   }
   if (!isNewContact) {
     return 'ignorerad, kontakten har redan ett ärende';
@@ -308,6 +316,13 @@ export const AceConnector: React.FC = () => {
       }
       // The JS API may have connected before this mount, e.g. when the effect runs again.
       updateStatus(jsApiConnection);
+      // Which events this version of ACE's JS API offers, e.g. whether work items have one of their own.
+      logAceEvent(
+        `JS API-händelser: ${Object.keys(jsApi)
+          .filter((key) => /^on[A-Z]/.test(key))
+          .sort()
+          .join(', ')}`
+      );
       const connected = (event: string) => () => {
         logAceEvent(event);
         updateStatus('connected');
@@ -353,7 +368,7 @@ export const AceConnector: React.FC = () => {
           logAceEvent(
             `onScreenPop ${message?.popEvent ?? '?'} (${
               message?.contact?.currentContactsType ?? '?'
-            }): ${screenPopOutcome(caller, isNewContact)}`
+            }): ${screenPopOutcome(message, caller, isNewContact)}`
           );
           if (!caller || !isNewContact) {
             return;
