@@ -44,17 +44,21 @@ export const screenPopMessage = ({
 export interface WorkItemOptions {
   /** Sent as contactData.contentUrl, the link Support Management sends with the work item; null sends none. */
   url?: string | null;
+  /** Sent as contactData.workItemSource; null sends none, as for a plain email handled in ACE. */
+  source?: string | null;
   contactType?: string;
   contactId?: number;
 }
 
 /**
- * Builds the ACE screen pop for a work item the case worker opens, shaped after what Support
- * Management sends to ACE (AddWorkItemRequest). Each message gets a new contactId unless one is given.
+ * Builds the ACE screen pop for a work item the case worker opens, shaped after the one Sundsvall's
+ * ACE sends: an emailserver contact carrying what Support Management sent (AddWorkItemRequest), with
+ * a fictional sender. Each message gets a new contactId unless one is given.
  */
 export const workItemMessage = ({
   url = null,
-  contactType = 'workitem',
+  source = 'draken',
+  contactType = 'emailserver',
   contactId = nextContactId++,
 }: WorkItemOptions) => ({
   popEvent: 'afterNormalAccept',
@@ -63,10 +67,14 @@ export const workItemMessage = ({
     contactStatus: 'active',
     currentContactsType: contactType,
     contactData: {
-      subject: 'Nytt ärende i Draken',
+      emailHdrFrom: 'kund@example.com',
+      emailHdrSubject: 'Nytt ärende i Draken',
+      Errand: 'w01',
       workItem: 'Öppna ärendet i Draken',
-      workitemSource: 'draken',
+      ...(source === null ? {} : { workItemSource: source }),
       ...(url === null ? {} : { contentUrl: url }),
+      contactSourceType: contactType,
+      direction: 'incoming',
     },
   },
 });

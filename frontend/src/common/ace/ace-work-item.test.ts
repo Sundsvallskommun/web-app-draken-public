@@ -8,7 +8,7 @@ const LINK = `${APP}/arende/KC-00000001`;
 
 const workItemPop = (contactData: Record<string, string>, overrides: Partial<AceScreenPopMessage> = {}) => ({
   popEvent: 'afterNormalAccept',
-  contact: { contactId: 264218330, currentContactsType: 'workitem', contactData },
+  contact: { contactId: 264218330, currentContactsType: 'emailserver', contactData },
   ...overrides,
 });
 
@@ -41,7 +41,7 @@ describe('toErrandPath', () => {
 
 describe('parseWorkItem', () => {
   test('returns the errand of a work item the case worker opened', () => {
-    expect(parseWorkItem(workItemPop({ contentUrl: LINK, workitemSource: 'draken' }), APP)).toEqual({
+    expect(parseWorkItem(workItemPop({ contentUrl: LINK, workItemSource: 'draken' }), APP)).toEqual({
       contactId: '264218330',
       errandNumber: 'KC-00000001',
       path: '/arende/KC-00000001',
@@ -53,27 +53,25 @@ describe('parseWorkItem', () => {
     expect(parseWorkItem(workItemPop({ url: LINK }), APP)).toMatchObject({ errandNumber: 'KC-00000001' });
   });
 
-  test('takes an email from Draken as a work item', () => {
+  test('takes an email contact from Draken as a work item, also with contact type email', () => {
     const pop = workItemPop({ contentUrl: LINK });
     pop.contact.currentContactsType = 'email';
     expect(parseWorkItem(pop, APP)).toMatchObject({ errandNumber: 'KC-00000001' });
 
-    const withoutLink = workItemPop({ workitemSource: 'draken' });
-    withoutLink.contact.currentContactsType = 'email';
+    const withoutLink = workItemPop({ WORKITEMSOURCE: 'draken' });
     expect(parseWorkItem(withoutLink, APP)).toMatchObject({ problem: 'missing-url' });
   });
 
   test('ignores an email that is not from Draken', () => {
-    const pop = workItemPop({ subject: 'Fråga' });
-    pop.contact.currentContactsType = 'email';
-    expect(parseWorkItem(pop, APP)).toBeNull();
+    expect(parseWorkItem(workItemPop({ emailHdrSubject: 'Fråga' }), APP)).toBeNull();
+    expect(parseWorkItem(workItemPop({ workItemSource: 'other' }), APP)).toBeNull();
   });
 
   test('reports a missing link, naming only the keys ACE sent', () => {
-    expect(parseWorkItem(workItemPop({ subject: 'Nytt ärende i Draken', contentUrl: ' ' }), APP)).toEqual({
+    expect(parseWorkItem(workItemPop({ workItemSource: 'draken', contentUrl: ' ' }), APP)).toEqual({
       contactId: '264218330',
       problem: 'missing-url',
-      contactDataKeys: ['subject', 'contentUrl'],
+      contactDataKeys: ['workItemSource', 'contentUrl'],
     });
   });
 
@@ -87,7 +85,11 @@ describe('parseWorkItem', () => {
     ['another pop event', workItemPop({ contentUrl: LINK }, { popEvent: 'endOfContact' })],
     ['a call', { ...workItemPop({ contentUrl: LINK }), contact: { contactId: 1, currentContactsType: 'ivr' } }],
     ['a chat', { ...workItemPop({}), contact: { contactId: 1, currentContactsType: 'chat' } }],
-    ['no contact id', { ...workItemPop({}), contact: { contactId: '', currentContactsType: 'workitem' } }],
+    ['no contact id', { ...workItemPop({}), contact: { contactId: '', currentContactsType: 'emailserver' } }],
+    [
+      'ACE asking before the work item is accepted',
+      workItemPop({ contentUrl: LINK }, { popEvent: 'beforeNormalAccept' }),
+    ],
     ['no message', undefined],
   ])('ignores %s', (_, message) => {
     expect(parseWorkItem(message as AceScreenPopMessage | undefined, APP)).toBeNull();

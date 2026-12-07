@@ -295,7 +295,7 @@ test.describe('ACE screen pop', () => {
         expect(newErrands).toEqual([]);
       });
 
-      test('also opens a work item ACE delivers as an email from Draken', async ({ ace, baseURL }) => {
+      test('also opens a work item that ACE sends with contact type email', async ({ ace, baseURL }) => {
         const errandPage = await ace.openWorkItem({ url: workItemLink(baseURL), contactType: 'email' });
 
         await expect(errandPage).toHaveURL(new RegExp(`/arende/${mockSupportErrand.errandNumber}$`));
@@ -343,6 +343,27 @@ test.describe('ACE screen pop', () => {
         });
       }
 
+      test('leaves an email in ACE that is not from Draken alone', async ({ page, ace }) => {
+        const opened: Page[] = [];
+        page.context().on('page', (p) => opened.push(p));
+        const logs: string[] = [];
+        page.on('console', (message) => {
+          if (message.text().startsWith('[ACE]')) {
+            logs.push(message.text());
+          }
+        });
+
+        await ace.workItem({ url: null, source: null });
+
+        await expect
+          .poll(() =>
+            logs.some((line) => line.startsWith('[ACE] onScreenPop afterNormalAccept (emailserver): ignorerad'))
+          )
+          .toBe(true);
+        await expect(page.locator('.sk-snackbar-text')).toHaveCount(0);
+        expect(opened).toEqual([]);
+      });
+
       test('shows the error in every Draken tab', async ({ page, ace }) => {
         const otherTab = await page.context().newPage();
         await otherTab.goto('oversikt/');
@@ -369,8 +390,8 @@ test.describe('ACE screen pop', () => {
           .poll(() => logs)
           .toEqual(
             expect.arrayContaining([
-              '[ACE] onScreenPop afterNormalAccept (workitem): öppnar ärendet från länken',
-              '[ACE] onScreenPop afterNormalAccept (workitem): länk saknas (nycklar: subject, workItem, workitemSource)',
+              '[ACE] onScreenPop afterNormalAccept (emailserver): öppnar ärendet från länken',
+              '[ACE] onScreenPop afterNormalAccept (emailserver): länk saknas (nycklar: emailHdrFrom, emailHdrSubject, Errand, workItem, workItemSource, contactSourceType, direction)',
               '[ACE] onScreenPop afterNormalAccept (chat): ignorerad (nycklar: Entrance, contactSourceType, direction, media)',
             ])
           );

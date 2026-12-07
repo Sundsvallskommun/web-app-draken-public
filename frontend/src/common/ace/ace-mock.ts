@@ -79,7 +79,7 @@ export const installAceMock = (): void => {
       };
       dispatch('screenPop', message);
     },
-    // Shaped after what Support Management sends to ACE (AddWorkItemRequest).
+    // Shaped after the emailserver contact Sundsvall's ACE sends for a work item, with a fictional sender.
     workItem: (errandNumberOrUrl = 'KC-00000001') => {
       const link =
         errandNumberOrUrl && !/^https?:/i.test(errandNumberOrUrl)
@@ -90,12 +90,16 @@ export const installAceMock = (): void => {
         contact: {
           contactId: Date.now(),
           contactStatus: 'active',
-          currentContactsType: 'workitem',
+          currentContactsType: 'emailserver',
           contactData: {
-            subject: 'Nytt ärende i Draken',
+            emailHdrFrom: 'kund@example.com',
+            emailHdrSubject: 'Nytt ärende i Draken',
+            Errand: 'w01',
             workItem: 'Öppna ärendet i Draken',
-            workitemSource: 'draken',
+            workItemSource: 'draken',
             ...(link && { contentUrl: link }),
+            contactSourceType: 'emailserver',
+            direction: 'incoming',
           },
         },
       };

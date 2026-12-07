@@ -7,15 +7,18 @@ import { AceScreenPopMessage } from './ace-jsapi.types';
  * new tab of the ACE window.
  */
 
-/** ACE contact types that are always work items. */
-const WORK_ITEM_CONTACT_TYPES = ['workitem'];
-/** ACE contact types that are work items when they come from Draken or carry a link. */
-const EMAIL_CONTACT_TYPES = ['email'];
+/**
+ * ACE contact types a work item can come as. ACE delivers work items as email contacts: Sundsvall's
+ * ACE sends currentContactsType 'emailserver', with the link in contentUrl and the system that created
+ * the work item in workItemSource. Plain emails handled in ACE come the same way, so an email contact
+ * only counts as a work item when it comes from Draken or carries a link.
+ */
+const EMAIL_CONTACT_TYPES = ['emailserver', 'email'];
 /** Contact data keys that may hold the link sent with the work item, ignoring case. */
 const URL_KEYS = ['contentUrl', 'url'];
-/** Contact data key holding the system that created the work item. */
-const SOURCE_KEY = 'workitemSource';
-/** The workitemSource Support Management sends. */
+/** Contact data key holding the system that created the work item, ignoring case. */
+const SOURCE_KEY = 'workItemSource';
+/** The workItemSource Support Management sends. */
 const DRAKEN_SOURCE = 'draken';
 
 const ERRAND_NUMBER_PATTERN = /^[A-Za-z0-9-]+$/;
@@ -36,9 +39,6 @@ const contactDataValue = (contactData: Record<string, unknown> | undefined, keys
 };
 
 const isWorkItem = (contactType: string, contactData: Record<string, unknown> | undefined): boolean => {
-  if (WORK_ITEM_CONTACT_TYPES.includes(contactType)) {
-    return true;
-  }
   if (!EMAIL_CONTACT_TYPES.includes(contactType)) {
     return false;
   }
