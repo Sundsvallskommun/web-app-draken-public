@@ -277,69 +277,40 @@ test.describe('ACE screen pop', () => {
     });
 
     test.describe('work items', () => {
-      const errandUrl = (errandNumber = mockSupportErrand.errandNumber) => new RegExp(`/arende/${errandNumber}$`);
-
-      /** Collects the tabs opened in the context, which should stay empty: work items open in the connected tab. */
-      const recordNewTabs = (context: BrowserContext): Page[] => {
-        const opened: Page[] = [];
-        context.on('page', (p) => opened.push(p));
-        return opened;
-      };
-
-      /** Collects the [ACE] lines logged by the tab connected to ACE. */
-      const recordAceLogs = (page: Page): string[] => {
-        const logs: string[] = [];
-        page.on('console', (message) => {
-          if (message.text().startsWith('[ACE]')) {
-            logs.push(message.text());
-          }
-        });
-        return logs;
-      };
-
       test.beforeEach(async ({ page }) => {
         await mockKcErrandPage(page.context(), mockSupportErrand);
       });
 
-      test('loads the errand in the Draken tab connected to ACE, without a new tab or a new errand', async ({
+      test('opens the errand of a work item in a new Draken tab without creating an errand', async ({
         page,
         ace,
         baseURL,
       }) => {
         const newErrands = recordNewErrandRequests(page.context());
-        const newTabs = recordNewTabs(page.context());
 
-        await ace.workItem({ url: workItemLink(baseURL) });
+        const errandPage = await ace.openWorkItem({ url: workItemLink(baseURL) });
 
-        await expect(page).toHaveURL(errandUrl());
-        expect(newTabs).toEqual([]);
+        await expect(errandPage).toHaveURL(new RegExp(`/arende/${mockSupportErrand.errandNumber}$`));
+        await expect(page).toHaveURL(/\/oversikt\/?$/);
         expect(newErrands).toEqual([]);
       });
 
-      test('also loads a work item ACE delivers as an email from Draken', async ({ page, ace, baseURL }) => {
-        await ace.workItem({ url: workItemLink(baseURL), contactType: 'email' });
+      test('also opens a work item ACE delivers as an email from Draken', async ({ ace, baseURL }) => {
+        const errandPage = await ace.openWorkItem({ url: workItemLink(baseURL), contactType: 'email' });
 
-        await expect(page).toHaveURL(errandUrl());
+        await expect(errandPage).toHaveURL(new RegExp(`/arende/${mockSupportErrand.errandNumber}$`));
       });
 
-      test('loads the errand once when ACE repeats the work item, also after a reload', async ({
-        page,
-        ace,
-        baseURL,
-      }) => {
-        await ace.workItem({ url: workItemLink(baseURL), contactId: 6000 });
-        await expect(page).toHaveURL(errandUrl());
+      test('opens the errand once when ACE repeats the work item', async ({ page, ace, baseURL }) => {
+        const opened: Page[] = [];
+        page.context().on('page', (p) => opened.push(p));
 
-        // The cookie consent was given before, so there is no banner to dismiss.
-        await page.goto('oversikt/');
-        await ace.waitUntilListening();
-        const logs = recordAceLogs(page);
+        await ace.openWorkItem({ url: workItemLink(baseURL), contactId: 6000 });
         await ace.workItem({ url: workItemLink(baseURL), contactId: 6000 });
+        // Pops are handled in order: once the next work item has opened its tab, the repeat was ignored.
+        await ace.openWorkItem({ url: workItemLink(baseURL), contactId: 6001 });
 
-        await expect
-          .poll(() => logs)
-          .toContain('[ACE] onScreenPop afterNormalAccept (workitem): ignorerad, ärendet har redan öppnats');
-        await expect(page).toHaveURL(/\/oversikt\/?$/);
+        expect(opened).toHaveLength(2);
       });
 
       const failures = [
@@ -358,76 +329,49 @@ test.describe('ACE screen pop', () => {
       for (const failure of failures) {
         test(`shows an error and opens nothing when the work item ${failure.name}`, async ({ page, ace, baseURL }) => {
           const newErrands = recordNewErrandRequests(page.context());
-          const newTabs = recordNewTabs(page.context());
+          const opened: Page[] = [];
+          page.context().on('page', (p) => opened.push(p));
 
           await ace.workItem({ url: failure.url(baseURL) });
 
           await expect(page.locator('.sk-snackbar-text', { hasText: failure.message })).toBeVisible();
-          await expect(page).toHaveURL(/\/oversikt\/?$/);
-          expect(newTabs).toEqual([]);
+          // Pops are handled in order: once the next work item has opened its tab, nothing else was opened.
+          await ace.openWorkItem({ url: workItemLink(baseURL) });
+          expect(opened).toHaveLength(1);
           expect(newErrands).toEqual([]);
+          await expect(page).toHaveURL(/\/oversikt\/?$/);
         });
       }
 
-      test('tells the other Draken tabs where the errand was loaded, and shows errors in them', async ({
-        page,
-        ace,
-        baseURL,
-      }) => {
+      test('shows the error in every Draken tab', async ({ page, ace }) => {
         const otherTab = await page.context().newPage();
         await otherTab.goto('oversikt/');
-        // The other tab shows the status once its integration runs and listens to the connected tab.
         await expect(otherTab.locator('[data-cy="ace-status"]')).toBeVisible();
 
         await ace.workItem({ url: null });
+
         await expect(otherTab.locator('.sk-snackbar-text', { hasText: WORK_ITEM_LINK_MISSING })).toBeVisible();
-
-        await ace.workItem({ url: workItemLink(baseURL) });
-        await expect(
-          otherTab.locator('.sk-snackbar-text', {
-            hasText: `Ärende ${mockSupportErrand.errandNumber} från ACE har öppnats i den Draken-flik som är ansluten till ACE.`,
-          })
-        ).toBeVisible();
-        await expect(page).toHaveURL(errandUrl());
-        await expect(otherTab).toHaveURL(/\/oversikt\/?$/);
-      });
-
-      test('stays on unsaved changes when the case worker chooses to, and names the errand', async ({
-        page,
-        ace,
-        baseURL,
-      }) => {
-        await page.goto(`arende/${mockSupportErrand.errandNumber}`);
-        await ace.waitUntilListening();
-        await fillRequiredErrandFields(page);
-        // Stay on the page when asked whether to leave the unsaved changes.
-        page.once('dialog', (dialog) => dialog.dismiss());
-
-        await ace.workItem({ url: workItemLink(baseURL, mockEmptySupportErrand.errandNumber) });
-
-        await expect(
-          page.locator('.sk-snackbar-text', {
-            hasText: `Ärende ${mockEmptySupportErrand.errandNumber} från ACE öppnades inte`,
-          })
-        ).toBeVisible();
-        await expect(page).toHaveURL(errandUrl());
       });
 
       test('logs what happened with the work item, but not its link', async ({ page, ace, baseURL }) => {
-        const logs = recordAceLogs(page);
+        const logs: string[] = [];
+        page.on('console', (message) => {
+          if (message.text().startsWith('[ACE]')) {
+            logs.push(message.text());
+          }
+        });
 
+        await ace.openWorkItem({ url: workItemLink(baseURL) });
         await ace.workItem({ url: null });
         await ace.screenPop({ contactType: 'chat', personNumber: null, phoneNumber: null });
-        await ace.workItem({ url: workItemLink(baseURL) });
-        await expect(page).toHaveURL(errandUrl());
 
         await expect
           .poll(() => logs)
           .toEqual(
             expect.arrayContaining([
+              '[ACE] onScreenPop afterNormalAccept (workitem): öppnar ärendet från länken',
               '[ACE] onScreenPop afterNormalAccept (workitem): länk saknas (nycklar: subject, workItem, workitemSource)',
               '[ACE] onScreenPop afterNormalAccept (chat): ignorerad (nycklar: Entrance, contactSourceType, direction, media)',
-              '[ACE] onScreenPop afterNormalAccept (workitem): öppnar ärendet från länken',
             ])
           );
         expect(logs.join('\n')).not.toContain(workItemLink(baseURL));
@@ -507,6 +451,16 @@ test.describe('ACE screen pop', () => {
         })
       ).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/arende/${mockEmptySupportErrand.errandNumber}$`));
+    });
+
+    test('opens the errand of a work item in the same tab', async ({ page, ace, baseURL, dismissCookieConsent }) => {
+      await mockKcErrandPage(page.context(), mockSupportErrand);
+      await openOverview(page, dismissCookieConsent);
+      await ace.waitUntilListening();
+
+      await ace.workItem({ url: workItemLink(baseURL) });
+
+      await expect(page).toHaveURL(new RegExp(`/arende/${mockSupportErrand.errandNumber}$`));
     });
 
     test('names the created errand when the case worker stays on unsaved changes', async ({
