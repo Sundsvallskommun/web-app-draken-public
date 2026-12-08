@@ -1,4 +1,4 @@
-import { mockEnv } from '../../fixtures/mock-env';
+import { mockEnv } from '../../../src/tests/mock-env';
 
 export interface ScreenPopOptions {
   /** Sent as contactData.cid, where Sundsvall's ACE puts it; null leaves the caller unidentified. */
@@ -37,6 +37,44 @@ export const screenPopMessage = ({
       direction: 'incoming',
       media: 'call',
       ...(personNumber === null ? {} : { cid: personNumber }),
+    },
+  },
+});
+
+export interface WorkItemOptions {
+  /** Sent as contactData.contentUrl, the link Support Management sends with the work item; null sends none. */
+  url?: string | null;
+  /** Sent as contactData.workItemSource; null sends none, as for a plain email handled in ACE. */
+  source?: string | null;
+  contactType?: string;
+  contactId?: number;
+}
+
+/**
+ * Builds the ACE screen pop for a work item the case worker opens, shaped after the one Sundsvall's
+ * ACE sends: an emailserver contact carrying what Support Management sent (AddWorkItemRequest), with
+ * a fictional sender. Each message gets a new contactId unless one is given.
+ */
+export const workItemMessage = ({
+  url = null,
+  source = 'draken',
+  contactType = 'emailserver',
+  contactId = nextContactId++,
+}: WorkItemOptions) => ({
+  popEvent: 'afterNormalAccept',
+  contact: {
+    contactId,
+    contactStatus: 'active',
+    currentContactsType: contactType,
+    contactData: {
+      emailHdrFrom: 'kund@example.com',
+      emailHdrSubject: 'Nytt ärende i Draken',
+      Errand: 'w01',
+      workItem: 'Öppna ärendet i Draken',
+      ...(source === null ? {} : { workItemSource: source }),
+      ...(url === null ? {} : { contentUrl: url }),
+      contactSourceType: contactType,
+      direction: 'incoming',
     },
   },
 });

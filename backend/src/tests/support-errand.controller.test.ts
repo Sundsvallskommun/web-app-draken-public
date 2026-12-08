@@ -25,7 +25,9 @@ import {
   mockOrganizationPartyId,
   mockParkingPermitDepartment,
   mockPersonNumber,
+  mockPremisesName,
   mockRelationId,
+  mockRestaurantNumber,
   mockSecondaryCitizenPartyId,
   mockSupportErrandId,
   mockSupportErrandNumber,
@@ -60,6 +62,10 @@ interface OrgStub {
   getPartyIdByOrganizationNumber: ReturnType<typeof vi.fn>;
 }
 
+interface CitizenStub {
+  getPartyIdByPersonNumber: ReturnType<typeof vi.fn>;
+}
+
 /**
  * `apiService` and `organizationService` are plain instance properties (the `private` keyword is
  * erased at runtime), so they can be replaced directly instead of mocking the modules.
@@ -76,17 +82,20 @@ const makeController = () => {
     getPartyIdByOrganizationNumber: vi.fn(async () => ''),
   };
   (controller as unknown as { apiService: ApiStub }).apiService = api;
+  const citizen: CitizenStub = { getPartyIdByPersonNumber: vi.fn(async () => '') };
   (controller as unknown as { organizationService: OrgStub }).organizationService = organization;
-  return { controller, api, organization };
+  (controller as unknown as { citizenService: CitizenStub }).citizenService = citizen;
+  return { controller, api, organization, citizen };
 };
 
-/** All 15 query params of `errands`, in declaration order, so tests can override just one. */
+/** All query params of `errands`, in declaration order, so tests can override just one. */
 const errandsArgs = (overrides: Partial<Record<string, unknown>> = {}) => {
   const q = {
     page: undefined,
     size: undefined,
     query: undefined,
     stakeholders: undefined,
+    hasCustomer: undefined,
     priority: undefined,
     category: undefined,
     type: undefined,
@@ -106,6 +115,7 @@ const errandsArgs = (overrides: Partial<Record<string, unknown>> = {}) => {
     q.size,
     q.query,
     q.stakeholders,
+    q.hasCustomer,
     q.priority,
     q.category,
     q.type,
@@ -118,13 +128,13 @@ const errandsArgs = (overrides: Partial<Record<string, unknown>> = {}) => {
     q.start,
     q.end,
     q.sort,
-  ] as [any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any];
+  ] as [any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any, any];
 };
 
-/** The same params minus `page`/`size`/`sort`, matching `countErrands`. */
+/** The same params minus `page`/`size`/`hasCustomer`/`sort`, matching `countErrands`. */
 const countArgs = (overrides: Partial<Record<string, unknown>> = {}) => {
-  const [, , ...rest] = errandsArgs(overrides);
-  return rest.slice(0, 13) as [any, any, any, any, any, any, any, any, any, any, any, any, any];
+  const [, , query, stakeholders, , ...rest] = errandsArgs(overrides);
+  return [query, stakeholders, ...rest.slice(0, 11)] as [any, any, any, any, any, any, any, any, any, any, any, any, any];
 };
 
 beforeEach(() => {
@@ -239,27 +249,25 @@ describe('SupportErrandController', () => {
     });
 
     it('resolves a personal number in the query through the citizen service', async () => {
-      const { controller, api } = makeController();
-      api.get.mockImplementation(async ({ url }: { url: string }) =>
-        url.includes('/guid') ? { data: mockCitizenPartyId, message: 'success' } : { data: { content: [] }, message: 'success' },
-      );
+      const { controller, api, citizen } = makeController();
+      citizen.getPartyIdByPersonNumber.mockResolvedValue(mockCitizenPartyId);
+      api.get.mockResolvedValue({ data: { content: [] }, message: 'success' });
 
       await controller.errands(mockReq(), ...errandsArgs({ query: mockPersonNumber }), MUNICIPALITY_ID, mockRes());
 
-      expect(api.get).toHaveBeenCalledWith({ url: `${CITIZEN_SERVICE}/${MUNICIPALITY_ID}/${mockPersonNumber}/guid` }, expect.anything());
-      expect(api.get.mock.calls[1][0].url).toContain(`or exists(stakeholders.externalId~'*${mockCitizenPartyId}*')`);
+      expect(citizen.getPartyIdByPersonNumber).toHaveBeenCalledWith(MUNICIPALITY_ID, mockPersonNumber, expect.anything());
+      expect(api.get.mock.calls[0][0].url).toContain(`or exists(stakeholders.externalId~'*${mockCitizenPartyId}*')`);
     });
 
     it('still searches when the party id lookup fails', async () => {
-      const { controller, api } = makeController();
-      api.get.mockImplementation(async ({ url }: { url: string }) =>
-        url.includes('/guid') ? Promise.reject(new Error('boom')) : { data: { content: [] }, message: 'success' },
-      );
+      const { controller, api, citizen } = makeController();
+      citizen.getPartyIdByPersonNumber.mockRejectedValue(new Error('boom'));
+      api.get.mockResolvedValue({ data: { content: [] }, message: 'success' });
 
       await controller.errands(mockReq(), ...errandsArgs({ query: mockPersonNumber }), MUNICIPALITY_ID, mockRes());
 
       // Only the clause matching the raw query text remains; no extra party-id clause is added.
-      expect(api.get.mock.calls[1][0].url.match(/stakeholders\.externalId~/g)).toHaveLength(1);
+      expect(api.get.mock.calls[0][0].url.match(/stakeholders\.externalId~/g)).toHaveLength(1);
     });
 
     it('does not attempt a party id lookup for a plain text query', async () => {
@@ -359,6 +367,54 @@ describe('SupportErrandController', () => {
       expect(res.body).toBe('Something went wrong when initiating support errand');
     });
 
+    it('creates the errand with the given labels, stakeholders and JSON parameters instead of the defaults', async () => {
+      const { controller, api } = makeController();
+      api.get.mockResolvedValue(metadata);
+      api.post.mockResolvedValue({ data: { id: mockSupportErrandId }, message: 'success' });
+      const labels = [
+        {
+          id: mockSupportErrandId,
+          classification: 'TYPE',
+          resourceName: 'INTERNAL_INSPECTION',
+          resourcePath: 'CATEGORYROOT/INSPECTION/INTERNAL_INSPECTION',
+        },
+      ];
+      const stakeholders = [
+        {
+          externalId: mockOrganizationPartyId,
+          externalIdType: ExternalIdType.COMPANY,
+          role: 'PRIMARY',
+          organizationName: mockOrganizationName,
+          contactChannels: [],
+          parameters: [],
+        },
+      ];
+      const jsonParameters = [
+        {
+          key: 'aot_inspection_internal_inspection',
+          schemaId: `${MUNICIPALITY_ID}_aot_inspection_internal_inspection_1.0`,
+          value: { premises: { name: mockPremisesName, restaurantNumber: mockRestaurantNumber } },
+        },
+      ];
+
+      await controller.registerSupportErrand(mockReq(mockUser()), MUNICIPALITY_ID, mockRes(), { labels, stakeholders, jsonParameters });
+
+      const [config] = api.post.mock.calls[0];
+      expect(config.data).toEqual(expect.objectContaining({ labels, stakeholders, jsonParameters, status: 'NEW' }));
+    });
+
+    it('creates the errand with the parameters the caller sends', async () => {
+      const { controller, api } = makeController();
+      api.get.mockResolvedValue(metadata);
+      api.post.mockResolvedValue({ data: { id: mockSupportErrandId }, message: 'success' });
+      const parameters = [{ key: 'premisesMunicipalityId', displayName: 'Kommun', values: ['2262'] }];
+
+      await controller.registerSupportErrand(mockReq(mockUser()), MUNICIPALITY_ID, mockRes(), { parameters });
+
+      const [config] = api.post.mock.calls[0];
+      expect(config.data.parameters).toEqual(parameters);
+    });
+
     it('rethrows when the API call fails', async () => {
       const { controller, api } = makeController();
       api.get.mockResolvedValue(metadata);
@@ -445,6 +501,56 @@ describe('SupportErrandController', () => {
       await controller.preparedErrandResponse(errand, mockReq());
 
       expect(api.get).not.toHaveBeenCalled();
+    });
+
+    it('passes the organizationNumber parameter through for an organization stakeholder without a lookup', async () => {
+      const { controller, api, organization } = makeController();
+      const errand = errandWith([
+        {
+          role: 'PRIMARY',
+          externalId: mockOrganizationPartyId,
+          externalIdType: ExternalIdType.COMPANY,
+          parameters: [{ key: 'organizationNumber', values: [mockOrganizationNumberDigits] }],
+        },
+      ]);
+
+      const result = await controller.preparedErrandResponse(errand, mockReq());
+
+      expect(organization.getOrganizationNumberByPartyId).not.toHaveBeenCalled();
+      expect(api.get).not.toHaveBeenCalled();
+      expect((result.data.stakeholders![0] as { organizationNumber?: string }).organizationNumber).toBe(mockOrganizationNumber);
+    });
+
+    it.each([ExternalIdType.COMPANY, ExternalIdType.ENTERPRISE])(
+      'resolves the organization number of a %s stakeholder from its party id when the parameter is missing',
+      async externalIdType => {
+        const { controller, api, organization } = makeController();
+        organization.getOrganizationNumberByPartyId.mockResolvedValue(mockOrganizationNumberDigits);
+        const errand = errandWith([
+          { role: 'PRIMARY', externalId: mockOrganizationPartyId, externalIdType },
+          { role: 'CONTACT', externalId: mockOrganizationPartyId, externalIdType },
+        ]);
+
+        const result = await controller.preparedErrandResponse(errand, mockReq());
+
+        expect(organization.getOrganizationNumberByPartyId).toHaveBeenCalledTimes(2);
+        expect(organization.getOrganizationNumberByPartyId).toHaveBeenCalledWith(MUNICIPALITY_ID, mockOrganizationPartyId, expect.anything());
+        expect(api.get).not.toHaveBeenCalled();
+        expect(result.data.stakeholders!.map(s => (s as { organizationNumber?: string }).organizationNumber)).toEqual([
+          mockOrganizationNumber,
+          mockOrganizationNumber,
+        ]);
+      },
+    );
+
+    it('leaves an organization stakeholder untouched when the organization number cannot be resolved', async () => {
+      const { controller, organization } = makeController();
+      organization.getOrganizationNumberByPartyId.mockRejectedValue(new Error('legal entity down'));
+      const stakeholder = { role: 'PRIMARY', externalId: mockOrganizationPartyId, externalIdType: ExternalIdType.ENTERPRISE };
+
+      const result = await controller.preparedErrandResponse(errandWith([stakeholder]), mockReq());
+
+      expect(result.data.stakeholders![0]).toEqual(stakeholder);
     });
 
     it('leaves the personal number undefined when the lookup fails', async () => {
@@ -692,6 +798,30 @@ describe('SupportErrandController', () => {
 
       expect(organization.getOrganizationNumberByPartyId).toHaveBeenCalledWith(MUNICIPALITY_ID, mockOrganizationPartyId, expect.anything());
       expect(api.post.mock.calls[0][0].data.stakeholders[0]).toMatchObject({ organizationNumber: mockOrganizationNumber });
+    });
+
+    it('resolves the organization number for an ENTERPRISE stakeholder as well', async () => {
+      const { controller, api, organization } = makeController();
+      organization.getOrganizationNumberByPartyId.mockResolvedValue(mockOrganizationNumberDigits);
+      routeGets(
+        api,
+        supportErrand({
+          stakeholders: [
+            {
+              role: 'PRIMARY',
+              organizationName: mockOrganizationName,
+              externalId: mockOrganizationPartyId,
+              externalIdType: ExternalIdType.ENTERPRISE,
+            },
+          ],
+        }),
+      );
+      api.post.mockResolvedValue({ data: { id: mockCasedataErrandId, errandNumber: mockCasedataErrandNumber }, message: 'success' });
+
+      await controller.forwardSupportErrand(mockReq(), mockSupportErrandId, MUNICIPALITY_ID, forwardBody, mockRes());
+
+      expect(organization.getOrganizationNumberByPartyId).toHaveBeenCalledWith(MUNICIPALITY_ID, mockOrganizationPartyId, expect.anything());
+      expect(api.post.mock.calls[0][0].data.stakeholders[0]).toMatchObject({ type: 'ORGANIZATION', organizationNumber: mockOrganizationNumber });
     });
 
     it('still forwards when the organization number cannot be resolved', async () => {
