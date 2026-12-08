@@ -18,7 +18,12 @@ import { All, Priority } from '@supportmanagement/interfaces/priority';
 import { AxiosError } from 'axios';
 import dayjs from 'dayjs';
 import { useCallback, useEffect } from 'react';
-import { CJsonParameter, CParameter, SupportErrandDto } from 'src/data-contracts/backend/data-contracts';
+import {
+  CJsonParameter,
+  CParameter,
+  CSupportStakeholder,
+  SupportErrandDto,
+} from 'src/data-contracts/backend/data-contracts';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -770,6 +775,20 @@ export const upsertErrandParameter = (
   return [...otherParameters, { key, displayName, values: [value] }];
 };
 
+const supportErrandDefaultProps = (s: CSupportStakeholder) => {
+  return {
+    organizationName: organizationNameOf(s),
+    stakeholderType: mapExternalIdTypeToStakeholderType(s),
+    username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
+    administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
+    administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
+    title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
+    referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
+    department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
+    organizationNumber: getStakeholderOrganizationNumber(s),
+  };
+};
+
 export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => SupportErrand = (e) => {
   try {
     const labelPath = (classification: string) =>
@@ -792,15 +811,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role === 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          organizationName: organizationNameOf(s),
-          stakeholderType: mapExternalIdTypeToStakeholderType(s),
-          username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
-          administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
-          administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
-          title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
-          referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
-          department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
-          organizationNumber: getStakeholderOrganizationNumber(s),
+          ...supportErrandDefaultProps(s),
           newRole: 'PRIMARY',
           internalId: uuidv4(),
           emails: (s.contactChannels ?? [])
@@ -814,15 +825,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role !== 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          organizationName: organizationNameOf(s),
-          stakeholderType: mapExternalIdTypeToStakeholderType(s),
-          username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
-          administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
-          administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
-          title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
-          referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
-          department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
-          organizationNumber: getStakeholderOrganizationNumber(s),
+          ...supportErrandDefaultProps(s),
           newRole: s.role as string,
           internalId: uuidv4(),
           emails: (s.contactChannels ?? [])
