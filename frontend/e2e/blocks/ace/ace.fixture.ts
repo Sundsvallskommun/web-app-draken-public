@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { test as base } from '../../fixtures/base.fixture';
 import { ACE_JSAPI_SCRIPT_PATTERN, FAKE_JSAPI_SCRIPT, FakeAceEvent } from './fake-jsapi';
-import { screenPopMessage, ScreenPopOptions } from './screen-pop';
+import { screenPopMessage, ScreenPopOptions, workItemMessage, WorkItemOptions } from './screen-pop';
 
 /**
  * The ACE origin and company the tests enable. Any values work: the bundle request is answered by
@@ -66,6 +66,26 @@ export class AceDriver {
     });
   }
 
+  /**
+   * Makes the JS API refuse to list its properties, as a bundle that proxies ACE Interact may.
+   * Call after serveJsApi and before navigating.
+   */
+  async hideJsApiProperties(): Promise<void> {
+    await this.page.context().addInitScript(() => {
+      const refuse = () => {
+        throw new Error('The JS API cannot be listed');
+      };
+      Object.defineProperty(window, 'ACE', {
+        configurable: true,
+        get: () => undefined,
+        set: (ace: { JSApi: object }) => {
+          const JSApi = new Proxy(ace.JSApi, { ownKeys: refuse, getOwnPropertyDescriptor: refuse });
+          Object.defineProperty(window, 'ACE', { configurable: true, writable: true, value: { ...ace, JSApi } });
+        },
+      });
+    });
+  }
+
   /** Removes the Web Locks API in every tab, as in a browser without it. Call before navigating. */
   async removeWebLocks(): Promise<void> {
     await this.page.context().addInitScript(() => {
@@ -92,6 +112,20 @@ export class AceDriver {
     const message = screenPopMessage(options);
     await this.emit('screenPop', message);
     return message;
+  }
+
+  /** Sends the screen pop of a work item the case worker opens in ACE. */
+  async workItem(options: WorkItemOptions = {}) {
+    const message = workItemMessage(options);
+    await this.emit('screenPop', message);
+    return message;
+  }
+
+  /** Opens a work item with a link and returns the tab Draken opens the errand in. */
+  async openWorkItem(options: WorkItemOptions): Promise<Page> {
+    const [errandPage] = await Promise.all([this.page.context().waitForEvent('page'), this.workItem(options)]);
+    await errandPage.waitForLoadState('domcontentloaded');
+    return errandPage;
   }
 
   /** Sends an accepted, identified call and returns the tab Draken opens the new errand in. */
