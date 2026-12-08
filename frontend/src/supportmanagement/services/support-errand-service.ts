@@ -712,6 +712,15 @@ export const getStakeholderOrganizationNumber = (
     ? s.externalId
     : undefined);
 
+/**
+ * The organisation name a stakeholder carries. Only an organisation has one, so a person keeps none however the
+ * record looks: that is what makes a document print their first and last name rather than their first alone. A
+ * legacy organisation, registered before the service had a field of its own, kept its name in firstName and still
+ * falls back to it.
+ */
+const organizationNameOf = (s: SupportStakeholder): string =>
+  isOrganizationExternalIdType(s.externalIdType) ? s.organizationName || s.firstName || '' : '';
+
 /** The errand's registry number, which its decision carries under the same name. */
 export const EXTERNAL_CASE_REGISTRATION_NUMBER_KEY = 'externalCaseRegistrationNumber';
 export const EXTERNAL_CASE_REGISTRATION_NUMBER_DISPLAY_NAME = 'Diarienummer';
@@ -783,8 +792,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role === 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          // TODO Remove s.firstName when the API is updated with dedicated field for organization name
-          organizationName: s.organizationName || s.firstName || '',
+          organizationName: organizationNameOf(s),
           stakeholderType: mapExternalIdTypeToStakeholderType(s),
           username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
           administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
@@ -806,8 +814,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role !== 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          // TODO Remove s.firstName when the API is updated with dedicated field for organization name
-          organizationName: s.organizationName || s.firstName || '',
+          organizationName: organizationNameOf(s),
           stakeholderType: mapExternalIdTypeToStakeholderType(s),
           username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
           administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
