@@ -69,7 +69,12 @@ export const CasedataContractTab: FC<CasedataContractProps> = (props) => {
           type !== ContractType.PURCHASE_AGREEMENT && status === Status.ACTIVE,
         then: (schema) =>
           schema.shape({
-            startDate: yup.date().required('Startdatum måste anges'),
+            startDate: yup
+              .date()
+              .nullable()
+              .transform((value, original) => (original === '' ? null : value))
+              .typeError('Ange ett giltigt datum')
+              .required('Startdatum måste anges'),
             endDate: yup
               .date()
               .nullable()
