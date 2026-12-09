@@ -187,19 +187,18 @@ export const SupportErrandComponent: FC = () => {
 
   return (
     <FormProvider {...methods}>
-      <div className="grow shrink overflow-y-hidden">
+      <div className="grow shrink overflow-y-hidden flex flex-col">
         {showUiPhases ? (
-          <div className="sticky top-0 z-10 flex bg-background-100 border-b-1 border-divider p-12 md:px-32 md:py-20 xl:px-80 overflow-y-auto">
-            <div className="w-full">{uiPhaseSection}</div>
+          <div className="sticky top-0 z-10 flex bg-background-100 border-b-1 border-divider p-12 md:px-32 md:py-20 xl:px-80">
+            <div className="w-full overflow-x-auto">{uiPhaseSection}</div>
           </div>
         ) : null}
-        <div className="flex justify-end w-full pl-24 md:pl-40 h-full">
+        <div className="flex justify-end w-full pl-24 md:pl-40 grow min-h-0">
           <div className="flex justify-center overflow-y-auto w-full grow max-lg:mr-[5.6rem]">
             <main
-              className="flex-grow flex justify-center max-w-content h-fit w-full pb-40"
+              className="flex-grow flex justify-center max-w-content h-fit w-full pb-40 min-h-full"
               style={{
                 maxWidth: `calc(${theme.spacing['max-content']} + (100vw - ${theme.spacing['max-content']})/2)`,
-                minHeight: `calc(100vh - 7.2rem)`,
               }}
             >
               <div className="flex-grow w-full max-w-screen-lg">
