@@ -69,7 +69,12 @@ export const CasedataContractTab: FC<CasedataContractProps> = (props) => {
           type !== ContractType.PURCHASE_AGREEMENT && status === Status.ACTIVE,
         then: (schema) =>
           schema.shape({
-            startDate: yup.date().required('Startdatum måste anges'),
+            startDate: yup
+              .date()
+              .nullable()
+              .transform((value, original) => (original === '' ? null : value))
+              .typeError('Ange ett giltigt datum')
+              .required('Startdatum måste anges'),
             endDate: yup
               .date()
               .nullable()
@@ -158,26 +163,32 @@ export const CasedataContractTab: FC<CasedataContractProps> = (props) => {
             }),
           }),
       }),
-      extraParameters: yup.array().when(['generateInvoice', 'status'], ([generateInvoice, status], schema) => {
-        if (status !== Status.ACTIVE) return schema;
+      extraParameters: yup
+        .array()
+        .when(
+          ['generateInvoice', 'status', 'type', 'leaseType'],
+          ([generateInvoice, status, type, leaseType], schema) => {
+            // The Referens field is only shown for contract types with a recurring fee, so it can only be required there.
+            if (status !== Status.ACTIVE || !hasRecurringFee(type, leaseType)) return schema;
 
-        const baseSchema = schema.of(
-          yup.object({
-            name: yup.string().required(),
-            parameters: yup.object(),
-          })
-        );
+            const baseSchema = schema.of(
+              yup.object({
+                name: yup.string().required(),
+                parameters: yup.object(),
+              })
+            );
 
-        const hasReferens =
-          () => (extraParameters: { name: string; parameters: Record<string, unknown> }[] | undefined) =>
-            extraParameters?.some((s) => s.parameters?.markup) ?? false;
+            const hasReferens =
+              () => (extraParameters: { name: string; parameters: Record<string, unknown> }[] | undefined) =>
+                extraParameters?.some((s) => s.parameters?.markup) ?? false;
 
-        if (generateInvoice === 'true') {
-          return baseSchema.test('has-referens', 'Referens måste anges', hasReferens());
-        }
+            if (generateInvoice === 'true') {
+              return baseSchema.test('has-referens', 'Referens måste anges', hasReferens());
+            }
 
-        return schema;
-      }),
+            return schema;
+          }
+        ),
       stakeholders: yup
         .array()
         .when(['type', 'leaseType', 'status', 'invoicing'], ([type, leaseType, status, invoicing], schema) => {
