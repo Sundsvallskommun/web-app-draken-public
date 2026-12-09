@@ -18,7 +18,12 @@ import { All, Priority } from '@supportmanagement/interfaces/priority';
 import { AxiosError } from 'axios';
 import dayjs from 'dayjs';
 import { useCallback, useEffect } from 'react';
-import { CJsonParameter, CParameter, SupportErrandDto } from 'src/data-contracts/backend/data-contracts';
+import {
+  CJsonParameter,
+  CParameter,
+  CSupportStakeholder,
+  SupportErrandDto,
+} from 'src/data-contracts/backend/data-contracts';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -712,6 +717,15 @@ export const getStakeholderOrganizationNumber = (
     ? s.externalId
     : undefined);
 
+/**
+ * The organisation name a stakeholder carries. Only an organisation has one, so a person keeps none however the
+ * record looks: that is what makes a document print their first and last name rather than their first alone. A
+ * legacy organisation, registered before the service had a field of its own, kept its name in firstName and still
+ * falls back to it.
+ */
+const organizationNameOf = (s: SupportStakeholder): string =>
+  isOrganizationExternalIdType(s.externalIdType) ? s.organizationName || s.firstName || '' : '';
+
 /** The errand's registry number, which its decision carries under the same name. */
 export const EXTERNAL_CASE_REGISTRATION_NUMBER_KEY = 'externalCaseRegistrationNumber';
 export const EXTERNAL_CASE_REGISTRATION_NUMBER_DISPLAY_NAME = 'Diarienummer';
@@ -761,6 +775,20 @@ export const upsertErrandParameter = (
   return [...otherParameters, { key, displayName, values: [value] }];
 };
 
+const supportErrandDefaultProps = (s: CSupportStakeholder) => {
+  return {
+    organizationName: organizationNameOf(s),
+    stakeholderType: mapExternalIdTypeToStakeholderType(s),
+    username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
+    administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
+    administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
+    title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
+    referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
+    department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
+    organizationNumber: getStakeholderOrganizationNumber(s),
+  };
+};
+
 export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => SupportErrand = (e) => {
   try {
     const labelPath = (classification: string) =>
@@ -783,16 +811,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role === 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          // TODO Remove s.firstName when the API is updated with dedicated field for organization name
-          organizationName: s.organizationName || s.firstName || '',
-          stakeholderType: mapExternalIdTypeToStakeholderType(s),
-          username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
-          administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
-          administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
-          title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
-          referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
-          department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
-          organizationNumber: getStakeholderOrganizationNumber(s),
+          ...supportErrandDefaultProps(s),
           newRole: 'PRIMARY',
           internalId: uuidv4(),
           emails: (s.contactChannels ?? [])
@@ -806,16 +825,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role !== 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          // TODO Remove s.firstName when the API is updated with dedicated field for organization name
-          organizationName: s.organizationName || s.firstName || '',
-          stakeholderType: mapExternalIdTypeToStakeholderType(s),
-          username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
-          administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
-          administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
-          title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
-          referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
-          department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
-          organizationNumber: getStakeholderOrganizationNumber(s),
+          ...supportErrandDefaultProps(s),
           newRole: s.role as string,
           internalId: uuidv4(),
           emails: (s.contactChannels ?? [])
