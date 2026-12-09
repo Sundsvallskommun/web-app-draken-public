@@ -1,8 +1,14 @@
 import { Warning, WarningType } from '@common/data-contracts/supportmanagement/data-contracts';
-import { Alert, FormControl, FormLabel, Select } from '@sk-web-gui/react';
+import { Alert, FormControl, FormErrorMessage, FormLabel, Icon, Select } from '@sk-web-gui/react';
 import { LabelTreePicker } from '@supportmanagement/components/support-errand-basics-form/LabelTreePicker';
+import { TriangleAlert } from 'lucide-react';
 
 import { HandoverAutoSuggestIndicator } from './handover-auto-suggest-indicator.component';
+import {
+  bestEffortDisplayPath,
+  findPickedBestEffortCandidate,
+  HandoverBestEffortCandidate,
+} from './handover-label-suggestion';
 import { SupportHandoverState } from './use-support-handover';
 
 const warningText = (warning: Warning): string => {
@@ -32,6 +38,65 @@ const WarningBanners: React.FC<{ warnings: Warning[] }> = ({ warnings }) => {
         </Alert>
       ))}
     </div>
+  );
+};
+
+const candidateOptionText = (
+  candidate: HandoverBestEffortCandidate,
+  candidates: HandoverBestEffortCandidate[]
+): string => {
+  const displayPath = bestEffortDisplayPath(candidate);
+  const sameDisplayPath = candidates.some(
+    (other) => other.id !== candidate.id && bestEffortDisplayPath(other) === displayPath
+  );
+  return sameDisplayPath && candidate.resourcePath ? `${displayPath} (${candidate.resourcePath})` : displayPath;
+};
+
+const HandoverBestEffortChoice: React.FC<{ handover: SupportHandoverState }> = ({ handover }) => {
+  const candidates = handover.labelBestEffort?.candidates ?? [];
+  const picked = findPickedBestEffortCandidate(candidates, handover.targetLabels);
+
+  return (
+    <FormControl
+      id="handover-best-effort"
+      className="w-full"
+      invalid={handover.labelChoiceRejected}
+      data-cy="handover-best-effort"
+    >
+      <div className="flex items-center gap-8 text-warning-text-primary" data-cy="handover-best-effort-warning">
+        <Icon icon={<TriangleAlert />} size={16} aria-hidden />
+        <span>
+          Kategoriseringen kunde inte matchas entydigt hos mottagaren – välj vilken kategori och ärendetyp som avses.
+        </span>
+      </div>
+      {candidates.length > 0 && (
+        <>
+          <FormLabel className="font-semibold mt-8">Närmaste alternativ</FormLabel>
+          <Select
+            className="w-full"
+            data-cy="handover-best-effort-select"
+            aria-label="Välj bland närmaste alternativ"
+            value={picked?.id ?? ''}
+            onChange={(event) => {
+              const candidate = candidates.find((c) => c.id === event.target.value);
+              handover.setTargetLabels(candidate?.path ?? []);
+            }}
+          >
+            <Select.Option value="">Välj alternativ</Select.Option>
+            {candidates.map((candidate) => (
+              <Select.Option key={candidate.id} value={candidate.id}>
+                {candidateOptionText(candidate, candidates)}
+              </Select.Option>
+            ))}
+          </Select>
+        </>
+      )}
+      {handover.labelChoiceRejected && (
+        <FormErrorMessage data-cy="handover-best-effort-error">
+          Mottagaren kräver ett val av kategori och ärendetyp. Välj ett alternativ och försök igen.
+        </FormErrorMessage>
+      )}
+    </FormControl>
   );
 };
 
@@ -91,19 +156,22 @@ export const HandoverReview: React.FC<{ handover: SupportHandoverState }> = ({ h
   let classification: React.ReactNode;
   if (handover.targetUsesLabels) {
     classification = handover.targetMetadata ? (
-      <div className="w-full flex gap-20" data-cy="handover-labels">
-        <LabelTreePicker
-          labelStructure={handover.targetMetadata.labels?.labelStructure}
-          value={handover.targetLabels}
-          onChange={handover.setTargetLabels}
-          metadata={handover.targetMetadata}
-          fallbackLabels={{ first: 'Kategori*', second: 'Ärendetyp*' }}
-          labelAddons={
-            handover.labelSuggestionPicked
-              ? { first: <HandoverAutoSuggestIndicator matchReason={handover.labelSuggestion?.matchReason} /> }
-              : undefined
-          }
-        />
+      <div className="w-full flex flex-col gap-16">
+        {handover.labelBestEffort && <HandoverBestEffortChoice handover={handover} />}
+        <div className="w-full flex gap-20" data-cy="handover-labels">
+          <LabelTreePicker
+            labelStructure={handover.targetMetadata.labels?.labelStructure}
+            value={handover.targetLabels}
+            onChange={handover.setTargetLabels}
+            metadata={handover.targetMetadata}
+            fallbackLabels={{ first: 'Kategori*', second: 'Ärendetyp*' }}
+            labelAddons={
+              handover.labelSuggestionPicked
+                ? { first: <HandoverAutoSuggestIndicator matchReason={handover.labelSuggestion?.matchReason} /> }
+                : undefined
+            }
+          />
+        </div>
       </div>
     ) : (
       <HandoverClassificationPlaceholder />
