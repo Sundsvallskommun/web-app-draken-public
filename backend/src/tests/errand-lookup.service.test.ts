@@ -1,3 +1,4 @@
+import { apiServiceName } from '@/config/api-config';
 import { User } from '@/interfaces/users.interface';
 import { fetchErrandNumber, fetchErrandNumbers, normalizeService, withDefaultNamespace } from '@/services/errand-lookup.service';
 
@@ -65,7 +66,7 @@ describe('fetchErrandNumber', () => {
     expect(number).toBe(mockSupportErrandNumber);
     const [{ url, baseURL }] = get.mock.calls[0];
     expect(url).toBe(`${mockMunicipalityId}/${mockSupportNamespace}/errands/${mockSupportErrandId}`);
-    expect(baseURL).toContain('supportmanagement');
+    expect(baseURL).toContain(apiServiceName('supportmanagement'));
   });
 
   it('reads a case-data errand from case-data', async () => {

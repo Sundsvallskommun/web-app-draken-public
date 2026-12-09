@@ -34,7 +34,10 @@ export const APIS = [
   },
   {
     name: 'supportmanagement',
-    version: '18.4',
+    // Gateway path differs from the internal name, which keeps the data
+    // contracts under data-contracts/supportmanagement.
+    service: 'support-management-felanmalan',
+    version: '18.7',
   },
   {
     name: 'supportmanagement-sprint',
@@ -107,5 +110,5 @@ const resolveSupportManagementApiTarget = (configuredTarget = process.env.SUPPOR
 export function apiServiceName(name: string): string {
   const resolvedName = name === 'supportmanagement' ? SUPPORT_MANAGEMENT_SERVICE_BY_TARGET[resolveSupportManagementApiTarget()] : name;
   const api = APIS.find(a => a.name === resolvedName);
-  return api ? `${api.name}/${api.version}` : name;
+  return api ? `${api.service ?? api.name}/${api.version}` : name;
 }
