@@ -19,7 +19,6 @@ vi.mock('@common/services/legal-entity-service', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getCompanyProfileByPartyId: vi.fn(async () => ({ form: 'Aktiebolag' })),
   getLegalEntityEngagements: vi.fn(async () => []),
-  getLegalEntityPersonEngagements: vi.fn(async () => [ASSOCIATED_COMPANY]),
 }));
 vi.mock('./support-statement-service', () => ({
   getSupportStatements: vi.fn(async () => [
@@ -41,6 +40,7 @@ const undashed = (organizationNumber: string) => organizationNumber.replace('-',
 const APPLICANT_ORG = mockEnv.mockOrganizationNumber;
 const ASSOCIATED_ORG = undashed(mockEnv.mockSecondaryOrganizationNumber);
 const ASSOCIATED_COMPANY = { organizationNumber: ASSOCIATED_ORG, name: 'Testfastigheter AB' };
+const chosenCompany = (organizationNumber: string, name = '', roles = '') => ({ organizationNumber, name, roles });
 
 const translate = (key: string): string =>
   ({
@@ -65,7 +65,9 @@ const person = (internalId: string, firstName: string, lastName: string, role: s
 
 const axel = withKnowledgeTests(
   withMotivation(
-    withEngagements(person('axel', 'Axel', 'Hellman', 'Styrelseledamot'), [ASSOCIATED_ORG]),
+    withEngagements(person('axel', 'Axel', 'Hellman', 'Styrelseledamot'), [
+      chosenCompany(ASSOCIATED_ORG, ASSOCIATED_COMPANY.name, 'Styrelseledamot'),
+    ]),
     'Daglig drift'
   ),
   [
@@ -248,7 +250,6 @@ const input = (over: Partial<InvestigationBasisInput> = {}): InvestigationBasisI
   ] as never,
   companyProfile: { form: 'Aktiebolag' },
   companyEngagements: COMPANY_ENGAGEMENTS,
-  personEngagements: [ASSOCIATED_COMPANY],
   actionPoints: [],
   origin: undefined,
   metadata: METADATA as never,
@@ -389,27 +390,32 @@ test('the company people who are not marked are listed apart, and an auditor is 
   });
 });
 
-test('the companies ticked for the people of influence are named once each', () => {
+test('the companies ticked for the people of influence are named once each, carrying every connection', () => {
   const parameters = investigationBasisParameters(
     input({
       errand: {
         ...errand,
-        contacts: [axel, withEngagements(erica, [ASSOCIATED_ORG, mockEnv.mockInvalidOrganizationNumber])],
+        contacts: [
+          axel,
+          withEngagements(erica, [
+            chosenCompany(ASSOCIATED_ORG),
+            chosenCompany(mockEnv.mockInvalidOrganizationNumber, 'Oklart AB', 'Delägare'),
+          ]),
+        ],
       } as SupportErrand,
     })
   );
 
-  expect(parameters.company.associatedCompanies).toEqual([
+  expect(parameters.investigatedCompanies).toEqual([
     {
       name: ASSOCIATED_COMPANY.name,
       orgNumber: mockEnv.mockSecondaryOrganizationNumber,
-      organizationNumber: mockEnv.mockSecondaryOrganizationNumber,
+      connection: 'Axel Hellman, Styrelseledamot; Erica Fritz',
     },
-    // One the checksum rejects is passed on as written, since the handler ticked it.
     {
-      name: '',
+      name: 'Oklart AB',
       orgNumber: mockEnv.mockInvalidOrganizationNumber,
-      organizationNumber: mockEnv.mockInvalidOrganizationNumber,
+      connection: 'Erica Fritz, Delägare',
     },
   ]);
 });
@@ -555,7 +561,6 @@ test('an investigation that has only been started says what is missing instead o
     companyEngagements: [],
     actionPoints: [],
     origin: undefined,
-    personEngagements: [],
     metadata: undefined,
     handlerName: '',
     today: '2026-06-05',
@@ -594,7 +599,6 @@ test('what the template itself has a word for is sent empty, so no note lands in
     companyEngagements: [],
     actionPoints: [],
     origin: undefined,
-    personEngagements: [],
     metadata: undefined,
     handlerName: '',
     today: '2026-06-05',
@@ -643,7 +647,7 @@ const TEMPLATE_FIELDS = [
   'company.ownershipHtml',
   'company.signatory',
   'company.otherOfficers',
-  'company.associatedCompanies',
+  'investigatedCompanies',
   'application.receivedAt',
   'application.completeAt',
   'application.servingTo',
@@ -710,7 +714,6 @@ test('an investigation with nothing filled in still sends every field the templa
     companyEngagements: [],
     actionPoints: [],
     origin: undefined,
-    personEngagements: [],
     metadata: undefined,
     handlerName: '',
     today: '2026-06-05',
@@ -781,13 +784,16 @@ test('what the handler established about the premises for the underlay travels w
 });
 
 test('the company applying is not one of the companies the representatives are also engaged in', () => {
-  const alsoTheApplicant = withEngagements(axel, [undashed(APPLICANT_ORG), ASSOCIATED_ORG]);
+  const alsoTheApplicant = withEngagements(axel, [
+    chosenCompany(undashed(APPLICANT_ORG), 'Testkrogen AB'),
+    chosenCompany(ASSOCIATED_ORG, ASSOCIATED_COMPANY.name),
+  ]);
 
   const parameters = investigationBasisParameters(
     input({ errand: { ...errand, contacts: [alsoTheApplicant, erica] } as SupportErrand })
   );
 
-  expect(parameters.company.associatedCompanies.map((company) => company.orgNumber)).toEqual([
+  expect(parameters.investigatedCompanies.map((company) => company.orgNumber)).toEqual([
     mockEnv.mockSecondaryOrganizationNumber,
   ]);
 });
@@ -811,11 +817,11 @@ test('what the preview is made of is read from the services, each failure leavin
 
   expect(parameters.statements.map((statement) => statement.counterparty)).toEqual(['Polismyndigheten']);
   expect(parameters.company.otherOfficers).toEqual([]);
-  expect(parameters.company.associatedCompanies).toEqual([
+  expect(parameters.investigatedCompanies).toEqual([
     {
       name: ASSOCIATED_COMPANY.name,
       orgNumber: mockEnv.mockSecondaryOrganizationNumber,
-      organizationNumber: mockEnv.mockSecondaryOrganizationNumber,
+      connection: 'Axel Hellman, Styrelseledamot',
     },
   ]);
   expect(parameters.caseNumber).toBe(mockEnv.mockErrandNumber);

@@ -269,22 +269,89 @@ test('the motivation is written beside the marking, and neither verdict is touch
   expect(withoutPbi(motivated).parameters).toEqual([]);
 });
 
+const chosenCompany = (organizationNumber: string, name = '', roles = '') => ({ organizationNumber, name, roles });
+
+const DRIVEN = chosenCompany('5560068255', 'Drivet AB', 'Verkställande direktör');
+const AUDITED = chosenCompany('5567890123', 'Granskat AB');
+const BOTH = chosenCompany('5569990000', 'Både och AB', 'Revisor, Ledamot');
+
 test('the companies chosen for the underlay are written beside the marking, and nothing else is touched', () => {
   const examined = withMotivation(withPbi(stakeholder({}), { source: 'COMPANY', role: 'Finansiär' }), 'Driver.');
-  const chosen = withEngagements(examined, ['5560068255', '5567890123']);
+  const chosen = withEngagements(examined, [DRIVEN, AUDITED]);
 
-  expect(keysOf(chosen)).toEqual(['PBI', 'PBI_SOURCE', 'PBI_ROLE', 'PBI_MOTIVATION', 'PBI_ENGAGEMENT']);
-  expect(chosen.parameters?.find((parameter) => parameter.key === 'PBI_ENGAGEMENT')?.values).toEqual([
-    '5560068255',
-    '5567890123',
+  expect(keysOf(chosen)).toEqual([
+    'PBI',
+    'PBI_SOURCE',
+    'PBI_ROLE',
+    'PBI_MOTIVATION',
+    'PBI_ENGAGEMENTS',
+    'PBI_ENGAGEMENT_1_ORG',
+    'PBI_ENGAGEMENT_1_NAME',
+    'PBI_ENGAGEMENT_1_ROLES',
+    'PBI_ENGAGEMENT_2_ORG',
+    'PBI_ENGAGEMENT_2_NAME',
   ]);
+  expect(chosen.parameters?.find((parameter) => parameter.key === 'PBI_ENGAGEMENTS')?.values).toEqual(['2']);
   expect(pbiOf(chosen)).toMatchObject({
     role: 'Finansiär',
     motivation: 'Driver.',
-    engagements: ['5560068255', '5567890123'],
+    engagements: [DRIVEN, AUDITED],
   });
-  expect(keysOf(withEngagements(chosen, []))).not.toContain('PBI_ENGAGEMENT');
+  expect(keysOf(withEngagements(chosen, []))).not.toContain('PBI_ENGAGEMENTS');
   expect(withoutPbi(chosen).parameters).toEqual([]);
+});
+
+test('a company taken away leaves no gap in the numbering, and a count left behind hides nothing', () => {
+  const chosen = withEngagements(withPbi(stakeholder({}), { source: 'COMPANY', role: '' }), [DRIVEN, AUDITED, BOTH]);
+  const fewer = withEngagements(chosen, pbiOf(chosen).engagements.slice(1));
+
+  expect(keysOf(fewer).filter((key) => key.startsWith('PBI_ENGAGEMENT_'))).toEqual([
+    'PBI_ENGAGEMENT_1_ORG',
+    'PBI_ENGAGEMENT_1_NAME',
+    'PBI_ENGAGEMENT_2_ORG',
+    'PBI_ENGAGEMENT_2_NAME',
+    'PBI_ENGAGEMENT_2_ROLES',
+  ]);
+  expect(pbiOf(fewer).engagements).toEqual([AUDITED, BOTH]);
+
+  const countLeftBehind = {
+    ...fewer,
+    parameters: fewer.parameters?.map((parameter) =>
+      parameter.key === 'PBI_ENGAGEMENTS' ? { ...parameter, values: ['1'] } : parameter
+    ),
+  };
+
+  expect(pbiOf(countLeftBehind).engagements).toEqual([AUDITED, BOTH]);
+});
+
+test('an entry without an organization number is left out, and the roles read the same written one way or the other', () => {
+  const written = stakeholder({
+    parameters: [
+      { key: 'PBI', values: ['true'] },
+      { key: 'PBI_ENGAGEMENTS', values: ['3'] },
+      { key: 'PBI_ENGAGEMENT_1_ORG', values: ['5560068255'] },
+      { key: 'PBI_ENGAGEMENT_1_ROLES', values: ['Revisor, Ledamot'] },
+      { key: 'PBI_ENGAGEMENT_2_NAME', values: ['Utan nummer AB'] },
+      { key: 'PBI_ENGAGEMENT_3_ORG', values: ['5569990000'] },
+      { key: 'PBI_ENGAGEMENT_3_NAME', values: ['Både och AB'] },
+      { key: 'PBI_ENGAGEMENT_3_ROLES', values: ['Revisor', 'Ledamot'] },
+    ],
+  });
+
+  expect(pbiOf(written).engagements).toEqual([chosenCompany('5560068255', '', 'Revisor, Ledamot'), BOTH]);
+});
+
+test('a company chosen before the numbered keys existed is read, and written the new way once it is saved again', () => {
+  const legacy = stakeholder({
+    parameters: [
+      { key: 'PBI', values: ['true'] },
+      { key: 'PBI_ENGAGEMENT', values: ['5560068255', '5567890123'] },
+    ],
+  });
+  const engagements = pbiOf(legacy).engagements;
+
+  expect(engagements).toEqual([chosenCompany('5560068255'), chosenCompany('5567890123')]);
+  expect(keysOf(withEngagements(legacy, engagements))).not.toContain('PBI_ENGAGEMENT');
 });
 
 test('a company the person only audits is no engagement of theirs, but one they also sit on the board of is', () => {
