@@ -20,6 +20,13 @@ export const text = (value: unknown): string | undefined => {
 };
 
 /** The text of a property under an object-valued field. */
+export const answeredYesNo = (value: unknown): boolean | undefined => {
+  const answer = text(value);
+  if (answer === 'YES') return true;
+  if (answer === 'NO') return false;
+  return undefined;
+};
+
 export const childText = (value: FormValue, field: string, name: string): string | undefined => {
   const object = value[field];
   return isRecord(object) ? text(object[name]) : undefined;
