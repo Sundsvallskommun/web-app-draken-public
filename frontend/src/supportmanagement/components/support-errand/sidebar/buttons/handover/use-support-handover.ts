@@ -20,7 +20,13 @@ import { SupportMetadata } from '@supportmanagement/services/support-metadata-se
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
-import { getHandoverLabelSuggestion, isHandoverLabelSuggestionPicked } from './handover-label-suggestion';
+import {
+  getHandoverBestEffortCandidates,
+  getHandoverLabelSuggestion,
+  HandoverBestEffortCandidate,
+  hasHandoverBestEffortMapping,
+  isHandoverLabelSuggestionPicked,
+} from './handover-label-suggestion';
 
 export type HandoverStep = 1 | 2;
 
@@ -112,6 +118,7 @@ export const useSupportHandover = ({
 
   const [handoverLoading, setHandoverLoading] = useState(false);
   const [handoverError, setHandoverError] = useState<string | undefined>(undefined);
+  const [labelChoiceRejected, setLabelChoiceRejected] = useState(false);
 
   useEffect(() => {
     // The casedata namespaces (MEX, PT) are targets too, so the list is needed even without useHandover.
@@ -162,6 +169,23 @@ export const useSupportHandover = ({
     [targetUsesLabels, metadataCache, previewCache, sourceMunicipalityId, selectedNamespace]
   );
 
+  const labelBestEffort = useMemo((): { candidates: HandoverBestEffortCandidate[] } | undefined => {
+    const mappings =
+      previewCache[targetKey(sourceMunicipalityId, selectedNamespace)]?.mappingRequired?.labels?.mappings;
+    if (!targetUsesLabels || labelSuggestion || !hasHandoverBestEffortMapping(mappings)) {
+      return undefined;
+    }
+    return {
+      candidates: getHandoverBestEffortCandidates(metadataCache[selectedNamespace]?.labels?.labelStructure, mappings),
+    };
+  }, [targetUsesLabels, labelSuggestion, metadataCache, previewCache, sourceMunicipalityId, selectedNamespace]);
+
+  /** Sets the picked path; a new pick clears a rejected choice. */
+  const pickTargetLabels = useCallback((path: Label[]) => {
+    setTargetLabels(path);
+    setLabelChoiceRejected(false);
+  }, []);
+
   // Preselect the suggestion until a path is picked. The picker never reports an empty path and a new
   // target clears the pick (runPreview), so the user's own choice is never overwritten.
   useEffect(() => {
@@ -182,6 +206,7 @@ export const useSupportHandover = ({
     setPreview(undefined);
     setPreviewError(undefined);
     setHandoverError(undefined);
+    setLabelChoiceRejected(false);
     setIdempotencyKeys({});
     setPreviewCache({});
     setTargetLabels([]);
@@ -198,6 +223,7 @@ export const useSupportHandover = ({
       const namespace = target.namespace;
       if (namespace !== selectedNamespaceRef.current) {
         setTargetLabels([]);
+        setLabelChoiceRejected(false);
       }
       setSelectedTarget(target);
       selectedNamespaceRef.current = namespace;
@@ -298,13 +324,17 @@ export const useSupportHandover = ({
       try {
         return await executeHandover(sourceMunicipalityId, errandId, buildRequest(target), idempotencyKey, message);
       } catch (error) {
-        setHandoverError((error as HandoverError).message);
+        const handoverError = error as HandoverError;
+        setHandoverError(handoverError.message);
+        if (handoverError.status === 400 && labelBestEffort) {
+          setLabelChoiceRejected(true);
+        }
         return undefined;
       } finally {
         setHandoverLoading(false);
       }
     },
-    [errandId, sourceMunicipalityId, buildRequest, idempotencyKeys]
+    [errandId, sourceMunicipalityId, buildRequest, idempotencyKeys, labelBestEffort]
   );
 
   /** True when every namespace-bound field that requires a decision has an answer. */
@@ -350,8 +380,10 @@ export const useSupportHandover = ({
     setMappingType,
     setMappingContactReason,
     targetLabels,
-    setTargetLabels,
+    setTargetLabels: pickTargetLabels,
     labelSuggestion,
+    labelBestEffort,
+    labelChoiceRejected,
     labelSuggestionPicked: isHandoverLabelSuggestionPicked(labelSuggestion, targetLabels),
     handoverLoading,
     handoverError,

@@ -1,7 +1,19 @@
-import { Label, LabelMapping, MatchReason } from '@common/data-contracts/supportmanagement/data-contracts';
+import {
+  Label,
+  LabelCandidate,
+  LabelMapping,
+  MatchReason,
+} from '@common/data-contracts/supportmanagement/data-contracts';
 import { describe, expect, test } from 'vitest';
 
-import { getHandoverLabelSuggestion, isHandoverLabelSuggestionPicked } from './handover-label-suggestion';
+import {
+  bestEffortDisplayPath,
+  findPickedBestEffortCandidate,
+  getHandoverBestEffortCandidates,
+  getHandoverLabelSuggestion,
+  hasHandoverBestEffortMapping,
+  isHandoverLabelSuggestionPicked,
+} from './handover-label-suggestion';
 
 // Resource paths deliberately unrelated to the ids: suggestions are resolved by id, never by path.
 const label = (id: string, classification: string, labels: Label[] = [], deprecated = false): Label => ({
@@ -92,5 +104,73 @@ describe('isHandoverLabelSuggestionPicked', () => {
     expect(isHandoverLabelSuggestionPicked(suggested, [category('SALARY')])).toBe(false);
     expect(isHandoverLabelSuggestionPicked(suggested, [])).toBe(false);
     expect(isHandoverLabelSuggestionPicked(undefined, [])).toBe(false);
+  });
+});
+
+const candidate = (id: string, displayNameChain?: string[]): LabelCandidate => ({
+  id,
+  displayName: id,
+  resourcePath: `PATH/${id}`,
+  displayNameChain,
+});
+
+const bestEffort = (...matchCandidates: LabelCandidate[]): LabelMapping => ({
+  sourceId: 'source-best-effort',
+  matchReason: MatchReason.BEST_EFFORT,
+  matchCandidates,
+});
+
+describe('getHandoverBestEffortCandidates', () => {
+  test('resolves the candidates to their paths, nearest first, with the display-name chain', () => {
+    const result = getHandoverBestEffortCandidates(lopTree(), [
+      bestEffort(candidate('GENERAL', ['Pension', 'Allmänt']), candidate('PAYSLIP', ['Lön', 'Spec'])),
+    ]);
+
+    expect(result.map((c) => ids(c.path))).toEqual([
+      ['PENSION', 'GENERAL'],
+      ['SALARY', 'PAYSLIP'],
+    ]);
+    expect(result.map(bestEffortDisplayPath)).toEqual(['Pension › Allmänt', 'Lön › Spec']);
+    expect(result[0].resourcePath).toBe('PATH/GENERAL');
+  });
+
+  test('falls back to the display names of the path when the chain is missing', () => {
+    expect(
+      bestEffortDisplayPath(getHandoverBestEffortCandidates(lopTree(), [bestEffort(candidate('PAYSLIP'))])[0])
+    ).toBe('SALARY › PAYSLIP');
+  });
+
+  test('leaves out candidates that cannot be picked, and repeats across mappings', () => {
+    const result = getHandoverBestEffortCandidates(ksTree(), [
+      bestEffort(candidate('KSK'), candidate('S1'), candidate('MISSING')),
+      bestEffort(candidate('S1')),
+    ]);
+    expect(result.map((c) => c.id)).toEqual(['S1']);
+    expect(getHandoverBestEffortCandidates(lopTree(), [bestEffort(candidate('LEGACY'))])).toEqual([]);
+  });
+
+  test('ignores mappings that are not BEST_EFFORT', () => {
+    const exact = { ...suggestion('PAYSLIP', MatchReason.NAME_EXACT), matchCandidates: [candidate('GENERAL')] };
+    expect(getHandoverBestEffortCandidates(lopTree(), [exact])).toEqual([]);
+    expect(hasHandoverBestEffortMapping([exact])).toBe(false);
+    expect(hasHandoverBestEffortMapping([exact, bestEffort()])).toBe(true);
+  });
+});
+
+describe('findPickedBestEffortCandidate', () => {
+  const candidates = getHandoverBestEffortCandidates(lopTree(), [
+    bestEffort(candidate('SALARY'), candidate('PAYSLIP'), candidate('GENERAL')),
+  ]);
+  const pathTo = (id: string) => candidates.find((c) => c.id === id)?.path ?? [];
+
+  test('finds the deepest candidate the picked path starts with', () => {
+    expect(findPickedBestEffortCandidate(candidates, pathTo('PAYSLIP'))?.id).toBe('PAYSLIP');
+    expect(findPickedBestEffortCandidate(candidates, pathTo('SALARY'))?.id).toBe('SALARY');
+  });
+
+  test('falls back to an ancestor candidate, and finds none for an empty path', () => {
+    const other = lopTree()[0];
+    expect(findPickedBestEffortCandidate(candidates, [other, other.labels![1]])?.id).toBe('SALARY');
+    expect(findPickedBestEffortCandidate(candidates, [])).toBeUndefined();
   });
 });

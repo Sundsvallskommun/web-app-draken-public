@@ -56,7 +56,12 @@ export const mockHandoverPreview = {
     labels: {
       candidates: [{ id: 'label-1', displayName: 'Brådskande', resourcePath: 'urgent' }],
       mappings: [
-        { sourceId: 'source-1', sourceDisplayName: 'Viktig', suggestedTargetId: 'label-1', matchReason: 'DISPLAY_NAME_EXACT' },
+        {
+          sourceId: 'source-1',
+          sourceDisplayName: 'Viktig',
+          suggestedTargetId: 'label-1',
+          matchReason: 'DISPLAY_NAME_EXACT',
+        },
       ],
     },
     contactReason: {
@@ -144,6 +149,39 @@ export const mockLabelTargetPreview = {
           sourceDisplayName: 'Lönespecifikation',
           suggestedTargetId: 'label-payslip',
           matchReason: 'DISPLAY_NAME_EXACT',
+        },
+      ],
+    },
+  },
+};
+
+// No exact match for the source errand's type (BEST_EFFORT): the nearest candidates come nearest first,
+// and nothing is suggested.
+export const mockLabelTargetBestEffortPreview = {
+  ...mockLabelTargetPreview,
+  mappingRequired: {
+    ...mockLabelTargetPreview.mappingRequired,
+    labels: {
+      candidates: mockLabelTargetPreview.mappingRequired.labels.candidates,
+      mappings: [
+        {
+          sourceId: 'source-type',
+          sourceDisplayName: 'Pensionsfråga',
+          matchReason: 'BEST_EFFORT',
+          matchCandidates: [
+            {
+              id: 'label-pension-general',
+              displayName: 'Allmänt',
+              resourcePath: 'PENSION/ALLMANT',
+              displayNameChain: ['Pension', 'Allmänt'],
+            },
+            {
+              id: 'label-salary-other',
+              displayName: 'Övrigt',
+              resourcePath: 'LON/OVRIGT',
+              displayNameChain: ['Lön', 'Övrigt'],
+            },
+          ],
         },
       ],
     },
