@@ -25,6 +25,7 @@ import {
   getSupportErrandProcess,
   getSupportProcessActivities,
   hasVisitedSupportProcessStep,
+  processHasNoInvestigation,
   SupportProcessStep,
   SupportProcessStepName,
   supportProcessStepName,
@@ -258,7 +259,7 @@ export const SupportTabsWrapper: FC<{
           />
         ),
         disabled: tabIsClosed(SupportProcessStep.INVESTIGATION, 'investigation'),
-        visibleFor: appConfig.features.useInvestigationTab,
+        visibleFor: appConfig.features.useInvestigationTab && !processHasNoInvestigation(process?.processKey),
       },
       {
         key: 'decision',
