@@ -185,6 +185,10 @@ export const supportStatementTemplateOfQuestion = (question: string): SupportSta
 export const supportStatementTemplatePersons = (identifier: string): SupportReferralPersonsName =>
   supportStatementTemplateNamed(identifier)?.persons ?? SupportReferralPersons.NONE;
 
+/** A template written for one authority carries its name, as "Begäran Skatteverket, tobakstillstånd bolag" does. */
+export const supportStatementTemplateNamesItsCounterparty = (identifier: string): boolean =>
+  !!SUPPORT_REFERRAL_TEMPLATES.find((template) => template.identifier === identifier)?.counterpartyKey;
+
 export const supportStatementTemplateAsksForCompanies = (identifier: string): boolean =>
   !!SUPPORT_REFERRAL_TEMPLATES.find((template) => template.identifier === identifier)?.companies;
 

@@ -2,8 +2,14 @@
 import { searchPerson } from '@common/services/adress-service';
 import { getLegalEntityEngagements, getLegalEntityPersonEngagements } from '@common/services/legal-entity-service';
 import { useMetadataStore, useSupportStore, useUserStore } from '@stores/index';
+import { getSupportAttachments } from '@supportmanagement/services/support-attachment-service';
 import type { SupportErrand } from '@supportmanagement/services/support-errand-service';
 import { hyphenatedIdentity } from '@supportmanagement/services/support-pbi-service';
+import {
+  renderSupportStatementPdf,
+  updateSupportStatement,
+  uploadSupportStatementAttachment,
+} from '@supportmanagement/services/support-statement-service';
 import { supportStatementTemplateParameters } from '@supportmanagement/services/support-statement-template-service';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { type FC, useState } from 'react';
@@ -12,11 +18,24 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mockEnv } from '../../../../tests/mock-env';
 import { SupportStatementCard } from './support-statement-card.component';
 
+// A filename named after its template reads as the template alone, so the numbering it gets shows.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { person?: string; company?: string }) =>
-      options?.person || options?.company ? `${key}=${options.person ?? options.company}` : key,
+    t: (key: string, options?: { person?: string; company?: string; template?: string }) => {
+      if (options?.person || options?.company) return `${key}=${options.person ?? options.company}`;
+      return options?.template ? `${options.template}.pdf` : key;
+    },
   }),
+}));
+vi.mock('@supportmanagement/services/support-statement-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  updateSupportStatement: vi.fn(),
+  renderSupportStatementPdf: vi.fn(),
+  uploadSupportStatementAttachment: vi.fn(),
+}));
+vi.mock('@supportmanagement/services/support-attachment-service', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getSupportAttachments: vi.fn(),
 }));
 vi.mock('@sk-web-gui/react', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -478,4 +497,20 @@ test('the handler types a contact and a submitter, and the fields keep what was 
   expect((findOf('statement-recipient-email') as HTMLInputElement).value).toBe('karin.vakt@polisen.se');
   expect((findOf('statement-submitter-municipality') as HTMLInputElement).value).toBe('Timrå kommun');
   expect((findOf('statement-submitter-name') as HTMLInputElement).value).toBe('Annika Jansson');
+});
+
+test('an underlay is named after its template, and numbered past the files the errand already holds', async () => {
+  useSupportStore.setState({ supportAttachments: [{ id: 'old', fileName: 'Remiss Kronofogden.pdf' }] as never });
+  vi.mocked(updateSupportStatement).mockResolvedValue({} as never);
+  vi.mocked(renderSupportStatementPdf).mockResolvedValue(window.btoa('%PDF-1.7'));
+  vi.mocked(uploadSupportStatementAttachment).mockResolvedValue({ id: 'st-1' } as never);
+  vi.mocked(getSupportAttachments).mockResolvedValue([]);
+  mountCard(true, 'Kronofogden');
+  chooseTemplate('referral-enforcement-authority');
+
+  fireEvent.click(findOf('statement-generate') as HTMLButtonElement);
+
+  await waitFor(() => expect(uploadSupportStatementAttachment).toHaveBeenCalled());
+  const file = vi.mocked(uploadSupportStatementAttachment).mock.calls[0][3];
+  expect(file.name).toBe('Remiss Kronofogden (2).pdf');
 });

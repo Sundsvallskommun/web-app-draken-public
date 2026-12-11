@@ -16,6 +16,7 @@ import {
   type SupportStatementForm,
   supportStatementForm,
   supportStatementProblem,
+  unusedFilename,
 } from './support-statement-service';
 
 const metadata = {
@@ -323,4 +324,20 @@ test('nothing is flagged before the referrals have been read', () => {
   expect(
     isStatementAttachmentWithoutItsStatement({ id: 'a9', purpose: { name: 'REFERRAL_POLICE_REQUEST' } }, undefined)
   ).toBe(false);
+});
+
+test('a filename the errand does not hold is kept as it is', () => {
+  expect(unusedFilename('Remiss Kronofogden - AOT-1.pdf', ['Annat.pdf'])).toBe('Remiss Kronofogden - AOT-1.pdf');
+});
+
+test('a filename the errand already holds is numbered, past the numbers taken too', () => {
+  expect(unusedFilename('Remiss Kronofogden - AOT-1.pdf', ['Remiss Kronofogden - AOT-1.pdf'])).toBe(
+    'Remiss Kronofogden - AOT-1 (2).pdf'
+  );
+  expect(
+    unusedFilename('Remiss Kronofogden - AOT-1.pdf', [
+      'remiss kronofogden - aot-1.PDF',
+      'Remiss Kronofogden - AOT-1 (2).pdf',
+    ])
+  ).toBe('Remiss Kronofogden - AOT-1 (3).pdf');
 });
