@@ -160,17 +160,17 @@ export const processFilesADecisionBasis = (processKey: string | undefined): bool
  * to send, so there is nothing to investigate and the errand goes on to follow-up by itself. An investigation tab
  * that can never be opened for those only looks broken, so it is left out.
  */
-const PROCESS_KEYS_WITHOUT_AN_INVESTIGATION = [
+const PROCESS_KEYS_WITHOUT_AN_INVESTIGATION = new Set([
   'catering-occasion',
   'e-cigarette-sales',
   'low-alcohol-beer-sales',
   'low-alcohol-beer-sales-and-serving',
   'low-alcohol-beer-serving',
   'tobacco-free-nicotine-product-sales',
-];
+]);
 
 export const processHasNoInvestigation = (processKey: string | undefined): boolean =>
-  !!processKey && PROCESS_KEYS_WITHOUT_AN_INVESTIGATION.includes(processKey);
+  !!processKey && PROCESS_KEYS_WITHOUT_AN_INVESTIGATION.has(processKey);
 
 export const supportProcessName = (processKey: string | undefined, metadata: SupportMetadata | undefined): string => {
   if (!processKey) return '';
