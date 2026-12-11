@@ -8,6 +8,7 @@ import {
   hasVisitedSupportProcessStep,
   inspectionSummaryLeadsOn,
   processFilesADecisionBasis,
+  processHasNoInvestigation,
   supportProcessActivityKey,
   supportProcessIsPastReview,
   supportProcessName,
@@ -207,6 +208,20 @@ test('an application process files the decision basis, a closure, an action and 
   expect(processFilesADecisionBasis('action-errand')).toBe(false);
   expect(processFilesADecisionBasis('internal-inspection')).toBe(false);
   expect(processFilesADecisionBasis(undefined)).toBe(false);
+});
+
+test('a notification runs its investigation straight through, an application and an inspection investigate', () => {
+  expect(processHasNoInvestigation('low-alcohol-beer-sales')).toBe(true);
+  expect(processHasNoInvestigation('low-alcohol-beer-serving')).toBe(true);
+  expect(processHasNoInvestigation('low-alcohol-beer-sales-and-serving')).toBe(true);
+  expect(processHasNoInvestigation('e-cigarette-sales')).toBe(true);
+  expect(processHasNoInvestigation('tobacco-free-nicotine-product-sales')).toBe(true);
+  expect(processHasNoInvestigation('catering-occasion')).toBe(true);
+  expect(processHasNoInvestigation('alcohol-serving')).toBe(false);
+  expect(processHasNoInvestigation('tobacco-sales-closure')).toBe(false);
+  expect(processHasNoInvestigation('action-errand')).toBe(false);
+  expect(processHasNoInvestigation('internal-inspection')).toBe(false);
+  expect(processHasNoInvestigation(undefined)).toBe(false);
 });
 
 test('a phase the model passes on its own counts as visited once the process stands in a later one', () => {

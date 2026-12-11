@@ -155,6 +155,23 @@ const PROCESS_KEYS_FILING_A_DECISION_BASIS = [
 export const processFilesADecisionBasis = (processKey: string | undefined): boolean =>
   !!processKey && PROCESS_KEYS_FILING_A_DECISION_BASIS.includes(processKey);
 
+/**
+ * The notification processes in pw-alkt run their investigation phase straight through, with no gate for the handler
+ * to send, so there is nothing to investigate and the errand goes on to follow-up by itself. An investigation tab
+ * that can never be opened for those only looks broken, so it is left out.
+ */
+const PROCESS_KEYS_WITHOUT_AN_INVESTIGATION = [
+  'catering-occasion',
+  'e-cigarette-sales',
+  'low-alcohol-beer-sales',
+  'low-alcohol-beer-sales-and-serving',
+  'low-alcohol-beer-serving',
+  'tobacco-free-nicotine-product-sales',
+];
+
+export const processHasNoInvestigation = (processKey: string | undefined): boolean =>
+  !!processKey && PROCESS_KEYS_WITHOUT_AN_INVESTIGATION.includes(processKey);
+
 export const supportProcessName = (processKey: string | undefined, metadata: SupportMetadata | undefined): string => {
   if (!processKey) return '';
 
