@@ -382,6 +382,24 @@ export const attachmentsOfKind = (
 export const renderSupportStatementPdf = (identifier: string, parameters: Record<string, unknown>): Promise<string> =>
   renderTemplatePdf(identifier, parameters as { [key: string]: string | Object });
 
+/**
+ * Numbers a filename the errand already holds, the way a file system would ("Remiss.pdf" becomes
+ * "Remiss (2).pdf"), so two referrals never share a name among the attachments.
+ */
+export const unusedFilename = (filename: string, taken: string[]): string => {
+  const used = new Set(taken.map((name) => name.toLowerCase()));
+  if (!used.has(filename.toLowerCase())) return filename;
+
+  const dot = filename.lastIndexOf('.');
+  const stem = dot > 0 ? filename.slice(0, dot) : filename;
+  const extension = dot > 0 ? filename.slice(dot) : '';
+  const numbered = (number: number) => `${stem} (${number})${extension}`;
+
+  let number = 2;
+  while (used.has(numbered(number).toLowerCase())) number += 1;
+  return numbered(number);
+};
+
 export const pdfFileFromBase64 = (base64: string, filename: string): File => {
   const binary = window.atob(base64);
   const bytes = Uint8Array.from(binary, (character) => character.codePointAt(0) ?? 0);

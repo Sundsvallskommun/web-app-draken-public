@@ -45,6 +45,7 @@ import {
   SupportStatementStatus,
   type SupportStatementStatusName,
   supportStatementUnderlayProblem,
+  unusedFilename,
   updateSupportStatement,
   uploadSupportStatementAttachment,
 } from '@supportmanagement/services/support-statement-service';
@@ -59,6 +60,7 @@ import {
   supportStatementTemplateAsksForADeadline,
   supportStatementTemplateAsksForCompanies,
   supportStatementTemplateNamed,
+  supportStatementTemplateNamesItsCounterparty,
   supportStatementTemplateOfQuestion,
   supportStatementTemplateParameters,
   supportStatementTemplatePersons,
@@ -280,6 +282,7 @@ export const SupportStatementCard: FC<{
   const { t } = useTranslation();
   const toastMessage = useSnackbar();
   const supportMetadata = useMetadataStore((s) => s.supportMetadata);
+  const supportAttachments = useSupportStore((s) => s.supportAttachments);
   const setSupportAttachments = useSupportStore((s) => s.setSupportAttachments);
   const supportErrand = useSupportStore((s) => s.supportErrand);
   const { watch } = useFormContext<SupportErrand>();
@@ -445,14 +448,34 @@ export const SupportStatementCard: FC<{
     }
   };
 
-  const filenameFor = (person: SupportReferralPerson | undefined) =>
-    person
-      ? t('common:statements.attachment_filename_for', {
-          template: supportStatementTemplateNamed(templateIdentifier)?.name ?? templateIdentifier,
-          person: person.name,
-          errandNumber,
-        })
+  // A template written for one authority names it already, so its name stands in for the authority's.
+  const filenameFor = (person: SupportReferralPerson | undefined) => {
+    const template = supportStatementTemplateNamed(templateIdentifier);
+    if (person) {
+      return t('common:statements.attachment_filename_for', {
+        template: template?.name ?? templateIdentifier,
+        person: person.name,
+        errandNumber,
+      });
+    }
+    return template && supportStatementTemplateNamesItsCounterparty(templateIdentifier)
+      ? t('common:statements.attachment_filename_of_template', { template: template.name, errandNumber })
       : t('common:statements.attachment_filename', { counterparty: form.counterpartyName, errandNumber });
+  };
+
+  /** Names the underlays in turn, each clear of what the errand holds and of the ones named before it. */
+  const filenamesFor = (oneForEach: (SupportReferralPerson | undefined)[]): string[] =>
+    oneForEach.reduce<string[]>(
+      (named, person) => [
+        ...named,
+        unusedFilename(filenameFor(person), [
+          ...(supportAttachments ?? []).map((attachment) => attachment.fileName),
+          ...(statement.attachments ?? []).map((attachment) => attachment.fileName ?? ''),
+          ...named,
+        ]),
+      ],
+      []
+    );
 
   const generate = async () => {
     if (!statementId || supportStatementUnderlayProblem(form) || templateProblem) return;
@@ -470,14 +493,15 @@ export const SupportStatementCard: FC<{
       const oneForEach = peopleNeeded === SupportReferralPersons.ONE_EACH ? chosenPeople : [undefined];
       const purpose = supportStatementAttachmentPurpose(form.counterpartyName, SupportStatementAttachmentKind.REQUEST);
 
+      const filenames = filenamesFor(oneForEach);
       const documents = await Promise.all(
-        oneForEach.map(async (person) =>
+        oneForEach.map(async (person, index) =>
           pdfFileFromBase64(
             await renderSupportStatementPdf(
               templateIdentifier,
               supportStatementTemplateParameters(factsFor(person, form.freeText))
             ),
-            filenameFor(person)
+            filenames[index]
           )
         )
       );
