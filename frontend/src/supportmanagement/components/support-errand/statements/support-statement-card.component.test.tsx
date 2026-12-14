@@ -18,7 +18,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mockEnv } from '../../../../tests/mock-env';
 import { SupportStatementCard } from './support-statement-card.component';
 
-// A filename named after its template reads as the template alone, so the numbering it gets shows.
+// A filename named after its template reads as the template alone.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options?: { person?: string; company?: string; template?: string }) => {
@@ -499,8 +499,7 @@ test('the handler types a contact and a submitter, and the fields keep what was 
   expect((findOf('statement-submitter-name') as HTMLInputElement).value).toBe('Annika Jansson');
 });
 
-test('an underlay is named after its template, and numbered past the files the errand already holds', async () => {
-  useSupportStore.setState({ supportAttachments: [{ id: 'old', fileName: 'Remiss Kronofogden.pdf' }] as never });
+test('an underlay is named after its template', async () => {
   vi.mocked(updateSupportStatement).mockResolvedValue({} as never);
   vi.mocked(renderSupportStatementPdf).mockResolvedValue(window.btoa('%PDF-1.7'));
   vi.mocked(uploadSupportStatementAttachment).mockResolvedValue({ id: 'st-1' } as never);
@@ -512,5 +511,5 @@ test('an underlay is named after its template, and numbered past the files the e
 
   await waitFor(() => expect(uploadSupportStatementAttachment).toHaveBeenCalled());
   const file = vi.mocked(uploadSupportStatementAttachment).mock.calls[0][3];
-  expect(file.name).toBe('Remiss Kronofogden (2).pdf');
+  expect(file.name).toBe('Remiss Kronofogden.pdf');
 });

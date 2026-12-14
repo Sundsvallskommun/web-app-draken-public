@@ -45,7 +45,6 @@ import {
   SupportStatementStatus,
   type SupportStatementStatusName,
   supportStatementUnderlayProblem,
-  unusedFilename,
   updateSupportStatement,
   uploadSupportStatementAttachment,
 } from '@supportmanagement/services/support-statement-service';
@@ -282,7 +281,6 @@ export const SupportStatementCard: FC<{
   const { t } = useTranslation();
   const toastMessage = useSnackbar();
   const supportMetadata = useMetadataStore((s) => s.supportMetadata);
-  const supportAttachments = useSupportStore((s) => s.supportAttachments);
   const setSupportAttachments = useSupportStore((s) => s.setSupportAttachments);
   const supportErrand = useSupportStore((s) => s.supportErrand);
   const { watch } = useFormContext<SupportErrand>();
@@ -463,20 +461,6 @@ export const SupportStatementCard: FC<{
       : t('common:statements.attachment_filename', { counterparty: form.counterpartyName, errandNumber });
   };
 
-  /** Names the underlays in turn, each clear of what the errand holds and of the ones named before it. */
-  const filenamesFor = (oneForEach: (SupportReferralPerson | undefined)[]): string[] =>
-    oneForEach.reduce<string[]>(
-      (named, person) => [
-        ...named,
-        unusedFilename(filenameFor(person), [
-          ...(supportAttachments ?? []).map((attachment) => attachment.fileName),
-          ...(statement.attachments ?? []).map((attachment) => attachment.fileName ?? ''),
-          ...named,
-        ]),
-      ],
-      []
-    );
-
   const generate = async () => {
     if (!statementId || supportStatementUnderlayProblem(form) || templateProblem) return;
 
@@ -493,15 +477,14 @@ export const SupportStatementCard: FC<{
       const oneForEach = peopleNeeded === SupportReferralPersons.ONE_EACH ? chosenPeople : [undefined];
       const purpose = supportStatementAttachmentPurpose(form.counterpartyName, SupportStatementAttachmentKind.REQUEST);
 
-      const filenames = filenamesFor(oneForEach);
       const documents = await Promise.all(
-        oneForEach.map(async (person, index) =>
+        oneForEach.map(async (person) =>
           pdfFileFromBase64(
             await renderSupportStatementPdf(
               templateIdentifier,
               supportStatementTemplateParameters(factsFor(person, form.freeText))
             ),
-            filenames[index]
+            filenameFor(person)
           )
         )
       );
