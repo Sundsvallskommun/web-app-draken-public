@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 export interface ChosenCompany {
   organizationNumber: string;
   name: string;
+  roles?: string;
 }
 
 interface CompanyEngagementChoiceProps {
@@ -61,10 +62,22 @@ export const CompanyEngagementChoice: FC<CompanyEngagementChoiceProps> = ({
 
   const engagements = read ?? [];
 
+  const engagementFor = (organizationNumber: string): LegalEntityPersonEngagement | undefined =>
+    engagements.find((engagement) => engagement.organizationNumber === organizationNumber);
+
   const nameOf = (organizationNumber: string): string =>
-    engagements.find((engagement) => engagement.organizationNumber === organizationNumber)?.name ||
+    engagementFor(organizationNumber)?.name ||
     formatOrgNr(organizationNumber, OrgNumberFormat.DASH) ||
     organizationNumber;
+
+  const chosenCompany = (organizationNumber: string): ChosenCompany => {
+    const engagement = engagementFor(organizationNumber);
+    return {
+      organizationNumber,
+      name: engagement?.name ?? '',
+      roles: engagement ? personEngagementRoles(engagement) : '',
+    };
+  };
 
   useEffect(() => {
     if (partyId || !personalNumber) return undefined;
@@ -106,7 +119,7 @@ export const CompanyEngagementChoice: FC<CompanyEngagementChoiceProps> = ({
     const unchanged = picked.length === chosen.length && picked.every((number) => chosen.includes(number));
     if (unchanged) return;
 
-    onChange(picked.map((organizationNumber) => ({ organizationNumber, name: nameOf(organizationNumber) })));
+    onChange(picked.map(chosenCompany));
   };
 
   const ifLoading = loading ? <Spinner size={2} aria-label={t(`${textKey}.loading`)} /> : null;

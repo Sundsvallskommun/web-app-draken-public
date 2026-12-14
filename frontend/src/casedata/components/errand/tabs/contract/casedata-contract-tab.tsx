@@ -70,7 +70,12 @@ export const CasedataContractTab: FC<CasedataContractProps> = (props) => {
           type !== ContractType.PURCHASE_AGREEMENT && status === Status.ACTIVE,
         then: (schema) =>
           schema.shape({
-            startDate: yup.date().required('Startdatum måste anges'),
+            startDate: yup
+              .date()
+              .nullable()
+              .transform((value, original) => (original === '' ? null : value))
+              .typeError('Ange ett giltigt datum')
+              .required('Startdatum måste anges'),
             endDate: yup
               .date()
               .nullable()
@@ -184,10 +189,8 @@ export const CasedataContractTab: FC<CasedataContractProps> = (props) => {
         .when(
           ['generateInvoice', 'status', 'type', 'leaseType'],
           ([generateInvoice, status, type, leaseType], schema) => {
-            if (status !== Status.ACTIVE) return schema;
-            // The reference is entered under "Löpande avgift", which a type without a recurring fee (e.g.
-            // Korttidsarrende) does not show: requiring it there would block the contract from being activated.
-            if (!hasRecurringFee(type, leaseType)) return schema;
+            // The Referens field is only shown for contract types with a recurring fee, so it can only be required there.
+            if (status !== Status.ACTIVE || !hasRecurringFee(type, leaseType)) return schema;
 
             const baseSchema = schema.of(
               yup.object({

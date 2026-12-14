@@ -18,7 +18,11 @@ import {
   getSupportAttachments,
   saveSupportAttachments,
 } from '@supportmanagement/services/support-attachment-service';
-import { isSupportErrandLocked, type SupportErrand } from '@supportmanagement/services/support-errand-service';
+import {
+  documentMunicipalityOf,
+  isSupportErrandLocked,
+  type SupportErrand,
+} from '@supportmanagement/services/support-errand-service';
 import {
   inspectionProtocolFileName,
   type InspectionProtocolValues,
@@ -37,8 +41,9 @@ import {
   startSupportInvestigation,
   type SupportInvestigation,
 } from '@supportmanagement/services/support-investigation-service';
-import { jsonParameterObject, supportSchemaId } from '@supportmanagement/services/support-json-parameter-service';
+import { jsonParameterObject, schemaIdToWrite } from '@supportmanagement/services/support-json-parameter-service';
 import {
+  emptySupportMeasureRow,
   getSupportMeasures,
   saveSupportMeasures,
   supportMeasureChanges,
@@ -50,6 +55,7 @@ import {
   unlinkSupportMeasureAttachment,
   uploadSupportMeasureAttachment,
 } from '@supportmanagement/services/support-measure-service';
+import { inspectionSummaryLeadsOn } from '@supportmanagement/services/support-process-service';
 import { pdfFileFromBase64 } from '@supportmanagement/services/support-statement-service';
 import dayjs from 'dayjs';
 import { FileDown, Plus } from 'lucide-react';
@@ -63,6 +69,8 @@ import { InspectionProtocolObservations } from './inspection-protocol-observatio
 
 // The protocol is what the Utredning tab holds for an inspection errand, so it saves under that tab's key.
 const TAB_KEY = 'investigation';
+// The field whose options the process has to have a way out of the decision phase for.
+const SUMMARY_FIELD = 'summary';
 const INSPECTION_SCHEMA_NAMES = INSPECTION_PROTOCOL_TEMPLATES.map(({ schema }) => schema.name);
 
 /** What the errand holds: the measures (control points, action points, observations) and the investigation. */
@@ -120,6 +128,16 @@ export const InspectionProtocol: FC<{
   setHasContent: (hasContent: boolean) => void;
 }> = ({ writable, setHasContent }) => {
   const { t } = useTranslation();
+
+  /**
+   * The protocol offers summaries the process has no gate for. They stay in the protocol and in the rendered PDF,
+   * where they can be filled in on paper, but the handler is told at the option that the errand cannot be taken
+   * on with them and that the revisit or the investigation is documented by hand.
+   */
+  const summaryWithoutAProcessStep = (fieldKey: string, optionValue: string): string | undefined =>
+    fieldKey === SUMMARY_FIELD && !inspectionSummaryLeadsOn(optionValue)
+      ? t('common:inspection_protocol.summary_without_step')
+      : undefined;
   const toastMessage = useSnackbar();
   const confirm = useConfirm();
   const municipalityId = useConfigStore((s) => s.municipalityId);
@@ -232,7 +250,7 @@ export const InspectionProtocol: FC<{
         }
         if (investigationId && (!data.investigation?.id || templateChanged || !same(draft.values, baseline.values))) {
           await saveSupportInvestigationJsonParameter(errandId, municipalityId, investigationId, template.schema.name, {
-            schemaId: supportSchemaId(municipalityId, template.schema),
+            schemaId: await schemaIdToWrite(municipalityId, template.schema.name, data.investigation?.jsonParameters),
             value: toInspectionProtocolJson(template, draft.values),
           });
         }
@@ -278,7 +296,7 @@ export const InspectionProtocol: FC<{
   const addControlPoint = () =>
     updateDraft((current) => ({
       ...current,
-      controlPoints: [...current.controlPoints, { title: '', result: '', description: '', resultText: '' }],
+      controlPoints: [...current.controlPoints, emptySupportMeasureRow()],
     }));
 
   const removeControlPoint = (index: number) =>
@@ -327,7 +345,7 @@ export const InspectionProtocol: FC<{
       ...current,
       templateKey: next.key,
       values: inspectionProtocolValuesOf(next, useSupportStore.getState().supportErrand, useUserStore.getState().user),
-      controlPoints: next.controlPoints.map((title) => ({ title, result: '', description: '', resultText: '' })),
+      controlPoints: next.controlPoints.map(emptySupportMeasureRow),
       observations: [],
     }));
   };
@@ -370,7 +388,11 @@ export const InspectionProtocol: FC<{
         saved.baseline.controlPoints,
         saved.baseline.observations
       );
-      const pdf = await renderInspectionProtocol(template, parameters);
+      const pdf = await renderInspectionProtocol(
+        template,
+        parameters,
+        documentMunicipalityOf(supportErrand.parameters)
+      );
       const file = pdfFileFromBase64(
         pdf,
         inspectionProtocolFileName(supportErrand.errandNumber, dayjs().format('YYYY-MM-DD'))
@@ -505,6 +527,7 @@ export const InspectionProtocol: FC<{
                 readOnly={readOnly}
                 onChange={(values) => updateDraft((current) => ({ ...current, values }))}
                 position="after"
+                unavailable={summaryWithoutAProcessStep}
               />
               <div>
                 <Button

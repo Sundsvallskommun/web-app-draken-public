@@ -98,6 +98,7 @@ export const mockPremisesName = 'Testkrogen';
 // (@/config snapshots process.env at import time), and are imported by the tests that
 // assert against them, so the two cannot drift.
 export const mockMunicipalityId = '2281';
+export const mockHandledMunicipalityId = '2262';
 export const mockSupportNamespace = 'CONTACTCENTER';
 export const MOCK_DEVELOPER_GROUP = 'draken_developers';
 export const MOCK_ADMIN_GROUP = 'draken_admins';

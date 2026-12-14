@@ -1,3 +1,5 @@
+import { appURL } from '@common/utils/app-url';
+
 import { createFakeAceJsApi, FakeAceEvent } from './ace-fake-jsapi';
 import { AceScreenPopMessage } from './ace-jsapi.types';
 
@@ -9,6 +11,7 @@ const CHANNEL_NAME = 'draken-ace-mock';
 
 interface AceMockControls {
   screenPop: (personNumber?: string, phoneNumber?: string) => void;
+  workItem: (errandNumberOrUrl?: string | null) => void;
   connect: () => void;
   disconnect: () => void;
 }
@@ -25,6 +28,8 @@ declare global {
  *   drakenAceMock.screenPop()            // Skatteverket test person
  *   drakenAceMock.screenPop('19YYMMDDNNNN')
  *   drakenAceMock.screenPop('')           // caller who did not identify, known by phone number
+ *   drakenAceMock.workItem('KC-00000001') // the case worker opens an email work item for the errand
+ *   drakenAceMock.workItem('https://...') // ... with this link; null sends no link
  *   drakenAceMock.disconnect() / drakenAceMock.connect()
  * Events are shared between tabs, like a single ACE Interact session, so the tab that runs the
  * integration receives them wherever they are triggered.
@@ -69,6 +74,32 @@ export const installAceMock = (): void => {
             direction: 'incoming',
             media: 'call',
             ...(personNumber && { cid: personNumber }),
+          },
+        },
+      };
+      dispatch('screenPop', message);
+    },
+    // Shaped after the emailserver contact Sundsvall's ACE sends for a work item, with a fictional sender.
+    workItem: (errandNumberOrUrl = 'KC-00000001') => {
+      const link =
+        errandNumberOrUrl && !/^https?:/i.test(errandNumberOrUrl)
+          ? appURL(`/arende/${errandNumberOrUrl}`)
+          : errandNumberOrUrl;
+      const message: AceScreenPopMessage = {
+        popEvent: 'afterNormalAccept',
+        contact: {
+          contactId: Date.now(),
+          contactStatus: 'active',
+          currentContactsType: 'emailserver',
+          contactData: {
+            emailHdrFrom: 'kund@example.com',
+            emailHdrSubject: 'Nytt ärende i Draken',
+            Errand: 'w01',
+            workItem: 'Öppna ärendet i Draken',
+            workItemSource: 'draken',
+            ...(link && { contentUrl: link }),
+            contactSourceType: 'emailserver',
+            direction: 'incoming',
           },
         },
       };

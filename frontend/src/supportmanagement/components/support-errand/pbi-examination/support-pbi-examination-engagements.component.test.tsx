@@ -47,6 +47,8 @@ const ENGAGEMENTS = [
   { organizationNumber: AUDITED, name: 'Granskat AB', roles: [{ description: 'Revisor' }] },
 ];
 
+const chosenCompany = (organizationNumber: string, name = '', roles = '') => ({ organizationNumber, name, roles });
+
 const onChange = vi.fn();
 
 const mountBlock = (person: SupportStakeholderFormModel = edwin, writable = true) =>
@@ -60,6 +62,20 @@ const chipFor = (organizationNumber: string) =>
 
 const boxFor = (organizationNumber: string) =>
   document.querySelector(`[data-cy="pbi-engagements-${EDWIN}-option-${organizationNumber}"]`) as HTMLInputElement;
+
+/**
+ * The list keeps the options it rendered until it is opened, so it is opened as the handler would before a company
+ * is ticked. A tick that reaches no option leaves the choice as it was, which the component passes over in silence,
+ * so the call is what the wait is on rather than the click.
+ */
+const tickCompany = async (organizationNumber: string) => {
+  fireEvent.click(searchFieldOf());
+  await waitFor(() => expect(boxFor(organizationNumber)?.disabled).toBe(false));
+
+  fireEvent.click(boxFor(organizationNumber));
+
+  await waitFor(() => expect(onChange).toHaveBeenCalled());
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -92,18 +108,20 @@ test('a company ticked is written onto the stakeholder, where Spara ärende pick
   mountBlock();
   await waitFor(() => expect(boxFor(DRIVEN)).toBeTruthy());
 
-  fireEvent.click(boxFor(DRIVEN));
+  await tickCompany(DRIVEN);
 
-  expect(pbiOf(onChange.mock.lastCall?.[0]).engagements).toEqual([DRIVEN]);
+  expect(pbiOf(onChange.mock.lastCall?.[0]).engagements).toEqual([
+    chosenCompany(DRIVEN, 'Drivet AB', 'Verkställande direktör'),
+  ]);
 });
 
 test('a company already chosen is ticked, and ticking it again takes it off the underlay', async () => {
-  mountBlock(withEngagements(edwin, [DRIVEN]));
+  mountBlock(withEngagements(edwin, [chosenCompany(DRIVEN)]));
   await waitFor(() => expect(boxFor(DRIVEN)).toBeTruthy());
 
   await waitFor(() => expect(boxFor(DRIVEN).checked).toBe(true));
 
-  fireEvent.click(boxFor(DRIVEN));
+  await tickCompany(DRIVEN);
 
   expect(pbiOf(onChange.mock.lastCall?.[0]).engagements).toEqual([]);
 });
@@ -131,7 +149,7 @@ test('the personal number is never what the company data is asked for, only what
 });
 
 test('the chosen companies stand under the combobox as chips, named and nothing more', async () => {
-  mountBlock(withEngagements(edwin, [DRIVEN]));
+  mountBlock(withEngagements(edwin, [chosenCompany(DRIVEN)]));
 
   const chip = await waitFor(() => chipFor(DRIVEN));
 
@@ -139,16 +157,34 @@ test('the chosen companies stand under the combobox as chips, named and nothing 
 
   fireEvent.click(chip);
 
+  await waitFor(() => expect(onChange).toHaveBeenCalled());
   expect(pbiOf(onChange.mock.lastCall?.[0]).engagements).toEqual([]);
 });
 
 test('a company chosen before the company data changed is still named on its chip', async () => {
   getLegalEntityPersonEngagements.mockResolvedValue([]);
-  mountBlock(withEngagements(edwin, [DRIVEN]));
+  mountBlock(withEngagements(edwin, [chosenCompany(DRIVEN)]));
 
   await waitFor(() => expect(chipFor(DRIVEN)).toBeTruthy());
 
   expect(chipFor(DRIVEN).textContent).toBe(mockEnv.mockSecondaryOrganizationNumber);
+});
+
+test('a company already chosen keeps its name and roles when the company data no longer answers', async () => {
+  getLegalEntityPersonEngagements.mockResolvedValue([]);
+  mountBlock(
+    withEngagements(edwin, [
+      chosenCompany(AUDITED, 'Granskat AB', 'Revisor'),
+      chosenCompany(DRIVEN, 'Drivet AB', 'Verkställande direktör'),
+    ])
+  );
+
+  await waitFor(() => expect(chipFor(DRIVEN)).toBeTruthy());
+
+  fireEvent.click(chipFor(DRIVEN));
+
+  await waitFor(() => expect(onChange).toHaveBeenCalled());
+  expect(pbiOf(onChange.mock.lastCall?.[0]).engagements).toEqual([chosenCompany(AUDITED, 'Granskat AB', 'Revisor')]);
 });
 
 test('a passed step leaves the choice as it is', async () => {

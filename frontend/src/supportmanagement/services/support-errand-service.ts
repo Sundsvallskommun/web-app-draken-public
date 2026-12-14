@@ -18,7 +18,12 @@ import { All, Priority } from '@supportmanagement/interfaces/priority';
 import { AxiosError } from 'axios';
 import dayjs from 'dayjs';
 import { useCallback, useEffect } from 'react';
-import { CJsonParameter, CParameter, SupportErrandDto } from 'src/data-contracts/backend/data-contracts';
+import {
+  CJsonParameter,
+  CParameter,
+  CSupportStakeholder,
+  SupportErrandDto,
+} from 'src/data-contracts/backend/data-contracts';
 import { v4 as uuidv4 } from 'uuid';
 
 import {
@@ -712,9 +717,48 @@ export const getStakeholderOrganizationNumber = (
     ? s.externalId
     : undefined);
 
+/**
+ * The organisation name a stakeholder carries. Only an organisation has one, so a person keeps none however the
+ * record looks: that is what makes a document print their first and last name rather than their first alone. A
+ * legacy organisation, registered before the service had a field of its own, kept its name in firstName and still
+ * falls back to it.
+ */
+const organizationNameOf = (s: SupportStakeholder): string =>
+  isOrganizationExternalIdType(s.externalIdType) ? s.organizationName || s.firstName || '' : '';
+
+/** The errand's registry number, which its decision carries under the same name. */
+export const EXTERNAL_CASE_REGISTRATION_NUMBER_KEY = 'externalCaseRegistrationNumber';
+export const EXTERNAL_CASE_REGISTRATION_NUMBER_DISPLAY_NAME = 'Diarienummer';
+/** Same parameter key and name as katla-aot uses when an errand is registered there. */
+export const PREMISES_MUNICIPALITY_KEY = 'premisesMunicipalityId';
+export const PREMISES_MUNICIPALITY_DISPLAY_NAME = 'Kommun';
+const TIMRA_MUNICIPALITY_ID = '2262';
+
 // Read the first value of an errand parameter by key.
 export const getErrandParameterValue = (parameters: CParameter[] | undefined, key: string): string =>
   parameters?.find((parameter) => parameter.key === key)?.values?.[0] ?? '';
+
+/**
+ * The municipality of the premises, which is the municipality the permit belongs to and the one every document
+ * about it is issued in. An errand registered before the e-service asked for it carries none.
+ */
+export const premisesMunicipalityOf = (parameters: CParameter[] | undefined): string =>
+  getErrandParameterValue(parameters, PREMISES_MUNICIPALITY_KEY);
+
+/**
+ * Which municipality's copy of a template a document of the errand is rendered from, and none for an errand that
+ * names no municipality, which renders in the draken's own as every document always has.
+ */
+export const documentMunicipalityOf = (parameters: CParameter[] | undefined): string | undefined =>
+  premisesMunicipalityOf(parameters) || undefined;
+
+/** Timrå keeps its errands in its own registry, so an errand there needs the registry number. */
+export const requiresExternalCaseRegistrationNumber = (parameters: CParameter[] | undefined): boolean =>
+  premisesMunicipalityOf(parameters) === TIMRA_MUNICIPALITY_ID;
+
+export const lacksRequiredExternalCaseRegistrationNumber = (parameters: CParameter[] | undefined): boolean =>
+  requiresExternalCaseRegistrationNumber(parameters) &&
+  !getErrandParameterValue(parameters, EXTERNAL_CASE_REGISTRATION_NUMBER_KEY).trim();
 
 // Set (or replace) an errand parameter by key while keeping the other parameters intact.
 // An empty value removes the parameter so we don't persist blank entries.
@@ -729,6 +773,20 @@ export const upsertErrandParameter = (
     return otherParameters;
   }
   return [...otherParameters, { key, displayName, values: [value] }];
+};
+
+const supportErrandDefaultProps = (s: CSupportStakeholder) => {
+  return {
+    organizationName: organizationNameOf(s),
+    stakeholderType: mapExternalIdTypeToStakeholderType(s),
+    username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
+    administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
+    administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
+    title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
+    referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
+    department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
+    organizationNumber: getStakeholderOrganizationNumber(s),
+  };
 };
 
 export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => SupportErrand = (e) => {
@@ -753,16 +811,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role === 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          // TODO Remove s.firstName when the API is updated with dedicated field for organization name
-          organizationName: s.organizationName || s.firstName || '',
-          stakeholderType: mapExternalIdTypeToStakeholderType(s),
-          username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
-          administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
-          administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
-          title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
-          referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
-          department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
-          organizationNumber: getStakeholderOrganizationNumber(s),
+          ...supportErrandDefaultProps(s),
           newRole: 'PRIMARY',
           internalId: uuidv4(),
           emails: (s.contactChannels ?? [])
@@ -776,16 +825,7 @@ export const mapApiSupportErrandToSupportErrand: (e: ApiSupportErrand) => Suppor
         ?.filter((s) => s.role !== 'PRIMARY')
         ?.map((s) => ({
           ...s,
-          // TODO Remove s.firstName when the API is updated with dedicated field for organization name
-          organizationName: s.organizationName || s.firstName || '',
-          stakeholderType: mapExternalIdTypeToStakeholderType(s),
-          username: s.parameters?.find((p) => p.key === 'username')?.values?.[0],
-          administrationCode: s.parameters?.find((p) => p.key === 'administrationCode')?.values?.[0],
-          administrationName: s.parameters?.find((p) => p.key === 'administrationName')?.values?.[0],
-          title: s.parameters?.find((p) => p.key === 'title')?.values?.[0],
-          referenceNumber: s.parameters?.find((p) => p.key === 'referenceNumber')?.values?.[0],
-          department: s.parameters?.find((p) => p.key === 'department')?.values?.[0],
-          organizationNumber: getStakeholderOrganizationNumber(s),
+          ...supportErrandDefaultProps(s),
           newRole: s.role as string,
           internalId: uuidv4(),
           emails: (s.contactChannels ?? [])
@@ -868,7 +908,10 @@ export const getSupportErrandsCount: (
 };
 
 /** What a new errand can be created with instead of the defaults. */
-export type NewSupportErrandPrefill = Pick<Partial<SupportErrandDto>, 'labels' | 'stakeholders' | 'jsonParameters'>;
+export type NewSupportErrandPrefill = Pick<
+  Partial<SupportErrandDto>,
+  'labels' | 'stakeholders' | 'jsonParameters' | 'parameters'
+>;
 
 export const initiateSupportErrand: (
   municipalityId: string,

@@ -17,10 +17,14 @@ export interface ProcessAction {
   takesErrand?: boolean;
   requiresDecisionOutcome?: boolean;
   requiresAnsweredStatements?: boolean;
+  /** Which trade the errand is about, where its type covers more than one. */
+  requiresInvestigationArea?: boolean;
   /** What the process needs on the errand before the handling starts: applicant, form and attachments. */
   requiresRegistrationInputs?: boolean;
   /** What the permit certificate prints has to be on the errand before the process needs it. */
   requiresPermitInputs?: boolean;
+  /** A Timrå errand carries its number from Timrå's registry, saved on the errand, before it leaves the review. */
+  requiresExternalCaseRegistrationNumber?: boolean;
   completesDecision?: boolean;
   completesInvestigation?: boolean;
   tabKey?: string;
@@ -63,6 +67,7 @@ export const STEP_ACTIONS: Partial<Record<SupportProcessStepName, ProcessAction>
     needsSignal: true,
     tabKey: 'investigation',
     requiresPermitInputs: true,
+    requiresExternalCaseRegistrationNumber: true,
   },
   [SupportProcessStep.INVESTIGATION]: {
     key: 'ready_for_decision',
@@ -70,6 +75,7 @@ export const STEP_ACTIONS: Partial<Record<SupportProcessStepName, ProcessAction>
     needsSignal: true,
     tabKey: 'decision',
     requiresAnsweredStatements: true,
+    requiresInvestigationArea: true,
     completesInvestigation: true,
   },
   [SupportProcessStep.DECISION]: {

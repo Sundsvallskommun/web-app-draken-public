@@ -5,8 +5,6 @@ import {
   engagementRoles,
   getCompanyProfileByPartyId,
   getLegalEntityEngagements,
-  getLegalEntityPersonEngagements,
-  type LegalEntityPersonEngagement,
 } from '@common/services/legal-entity-service';
 import { sanitized, sanitizedInline } from '@common/services/sanitizer-service';
 import { renderTemplatePdfPreview } from '@common/services/template-render-service';
@@ -16,6 +14,11 @@ import { examinedSections, investigationVariantFor } from '@supportmanagement/in
 import dayjs from 'dayjs';
 import type { LegalEntityEngagement, LegalEntityProfile } from 'src/data-contracts/backend/data-contracts';
 
+import {
+  getSupportActionErrandOrigin,
+  inspectionErrandIdOf,
+  type SupportActionErrandOrigin,
+} from './support-action-errand-service';
 import type { SupportAttachment } from './support-attachment-service';
 import {
   FLOOR_PLAN_PURPOSES,
@@ -23,7 +26,7 @@ import {
   formMultiChoiceLabels,
   getDecisionBasisForm,
 } from './support-decision-basis-service';
-import type { SupportErrand, SupportStakeholderFormModel } from './support-errand-service';
+import { premisesMunicipalityOf, type SupportErrand, type SupportStakeholderFormModel } from './support-errand-service';
 import {
   supportFinancingNotesOf,
   type SupportFinancingSource,
@@ -42,6 +45,16 @@ import { supportApplicationCompleteAt } from './support-investigation-processing
 import { sectionKeyOf, type Sections } from './support-investigation-sections';
 import type { SupportInvestigation } from './support-investigation-service';
 import { jsonParameterObject } from './support-json-parameter-service';
+import {
+  getSupportMeasures,
+  isSupportActionErrand,
+  SUPPORT_ACTION_POINT_RESULTS,
+  supportMeasureIsSettled,
+  type SupportMeasureRow,
+  supportMeasureRow,
+  supportMeasuresOfType,
+  SupportMeasureType,
+} from './support-measure-service';
 import type { SupportMetadata } from './support-metadata-service';
 import {
   engagementIsPerson,
@@ -79,10 +92,25 @@ import { supportTobaccoSalesPointOf } from './support-tobacco-application-servic
  * preview cannot find answers 404, and the preview names the identifier it asked for.
  */
 
-const ISSUER = {
-  issuedByUnit: 'Alkohol- och tobaksenheten',
-  issuedByAuthority: 'Individ- och arbetsmarknadsförvaltningen, Sundsvalls kommun',
+const ISSUING_UNIT = 'Alkohol- och tobaksenheten';
+
+/**
+ * The authority the underlay is issued by: the authority the permit belongs to, not the unit that prepared it,
+ * which signs with its own name beside it. The underlay the process files prints the same line off the same
+ * municipality, so an errand that concerns Timrå reads Timrå in both.
+ */
+const ISSUING_AUTHORITY_OF_MUNICIPALITY: Record<string, string> = {
+  '2281': 'Individ- och arbetsmarknadsförvaltningen, Sundsvalls kommun',
+  '2262': 'Miljö- och byggkontoret, Timrå kommun',
 };
+
+const ISSUING_AUTHORITY_WITHOUT_A_CODE = ISSUING_AUTHORITY_OF_MUNICIPALITY['2281'];
+
+const issuerOf = (errand: SupportErrand | undefined): { issuedByUnit: string; issuedByAuthority: string } => ({
+  issuedByUnit: ISSUING_UNIT,
+  issuedByAuthority:
+    ISSUING_AUTHORITY_OF_MUNICIPALITY[premisesMunicipalityOf(errand?.parameters)] ?? ISSUING_AUTHORITY_WITHOUT_A_CODE,
+});
 
 const HANDLER_TITLE = 'handläggare';
 
@@ -113,11 +141,10 @@ interface InvestigationBasisOfficer {
   roles: string;
 }
 
-interface InvestigationBasisCompanyLink {
+interface InvestigationBasisCompany {
   name: string;
-  /** The number under the name the template reads it by; both spellings are sent while the template settles. */
   orgNumber: string;
-  organizationNumber: string;
+  connection: string;
 }
 
 interface InvestigationBasisStatement {
@@ -134,6 +161,15 @@ interface InvestigationBasisStaff {
   fromDate: string;
   /** No longer asked, but the template still prints it. */
   personalNumber: string;
+}
+
+/** One action point as the underlay of an action errand prints it: what was asked for, and what came of it. */
+interface InvestigationBasisActionPoint {
+  title: string;
+  goal: string;
+  dueAt: string;
+  result: string;
+  completedAt: string;
 }
 
 export interface InvestigationBasisParameters {
@@ -160,8 +196,8 @@ export interface InvestigationBasisParameters {
     ownershipHtml: string;
     signatory: string;
     otherOfficers: InvestigationBasisOfficer[];
-    associatedCompanies: InvestigationBasisCompanyLink[];
   };
+  investigatedCompanies: InvestigationBasisCompany[];
   application: {
     receivedAt: string;
     completeAt: string;
@@ -208,6 +244,16 @@ export interface InvestigationBasisParameters {
   };
   personsOfInfluence: InvestigationBasisPerson[];
   statements: InvestigationBasisStatement[];
+  /** What an action errand's underlay reads beyond this: the faults, the points, and where they came from. */
+  faultsHtml: string;
+  measuresTakenHtml: string;
+  permitHolderStatementHtml: string;
+  assessmentHtml: string;
+  actionPoints: InvestigationBasisActionPoint[];
+  inspectionDate: string;
+  inspectionCaseNumber: string;
+  permitType: string;
+  permitCaseNumber: string;
   investigation: {
     recommendationLabel: string;
     financialAssessmentHtml: string;
@@ -229,8 +275,10 @@ export interface InvestigationBasisInput {
   companyProfile: LegalEntityProfile | undefined;
   /** The people the company data names, which is where a person of influence gets their personal number. */
   companyEngagements: LegalEntityEngagement[];
-  /** Every company read for the people of influence; it names the companies they chose. */
-  personEngagements: LegalEntityPersonEngagement[];
+  /** The action points of an action errand, empty for every other errand type. */
+  actionPoints: SupportMeasureRow[];
+  /** The inspection and the permit an action errand came from, undefined for every other errand type. */
+  origin: SupportActionErrandOrigin | undefined;
   metadata: SupportMetadata | undefined;
   handlerName: string;
   today: string;
@@ -472,30 +520,43 @@ const otherOfficers = (
       roles: engagementRoles(engagement),
     }));
 
-/**
- * The companies the handler ticked for the people of influence, each named once. The applicant's own
- * company is not one of them: the underlay names the companies the representatives are engaged in
- * besides the one applying.
- */
-const associatedCompanies = (
-  errand: SupportErrand | undefined,
-  personEngagements: LegalEntityPersonEngagement[]
-): InvestigationBasisCompanyLink[] => {
-  const applying = normalizeIdentity(applicantOf(errand)?.organizationNumber);
-  const chosen = stakeholdersOf(errand)
-    .filter(isPbi)
-    .flatMap((stakeholder) => pbiOf(stakeholder).engagements)
-    .filter((organizationNumber) => normalizeIdentity(organizationNumber) !== applying);
+const connectionOf = (person: string, roles: string): string => [person, roles].filter(Boolean).join(', ');
 
-  return Array.from(new Set(chosen)).map((organizationNumber) => {
-    const written = formatOrgNr(organizationNumber, OrgNumberFormat.DASH) || organizationNumber;
-    return {
-      name: personEngagements.find((engagement) => engagement.organizationNumber === organizationNumber)?.name ?? '',
-      orgNumber: written,
-      organizationNumber: written,
-    };
-  });
+interface GatheredCompany {
+  name: string;
+  connections: string[];
+}
+
+const gatherChosenCompanies = (errand: SupportErrand | undefined): Map<string, GatheredCompany> => {
+  const applying = normalizeIdentity(applicantOf(errand)?.organizationNumber);
+  const gathered = new Map<string, GatheredCompany>();
+
+  for (const stakeholder of stakeholdersOf(errand).filter(isPbi)) {
+    const person = stakeholderName(stakeholder);
+    for (const engagement of pbiOf(stakeholder).engagements) {
+      if (normalizeIdentity(engagement.organizationNumber) === applying) continue;
+      const found = gathered.get(engagement.organizationNumber);
+      gathered.set(engagement.organizationNumber, {
+        name: found?.name || engagement.name,
+        connections: [...(found?.connections ?? []), connectionOf(person, engagement.roles)],
+      });
+    }
+  }
+
+  return gathered;
 };
+
+/**
+ * The companies the handler ticked for the people of influence, each named once. Two people who chose the same
+ * company make one row carrying both connections. The applicant's own company is not one of them: the underlay
+ * names the companies the representatives are engaged in besides the one applying.
+ */
+const investigatedCompanies = (errand: SupportErrand | undefined): InvestigationBasisCompany[] =>
+  Array.from(gatherChosenCompanies(errand), ([organizationNumber, company]) => ({
+    name: company.name,
+    orgNumber: formatOrgNr(organizationNumber, OrgNumberFormat.DASH) || organizationNumber,
+    connection: company.connections.filter(Boolean).join('; '),
+  }));
 
 // One line per serving time the form asks for, labelled where it asks for more than one.
 const SERVING_HOURS: [label: string, field: string][] = [
@@ -586,6 +647,24 @@ const basisStatements = (
     responseText: plainTextOf(statement.responseText),
   }));
 
+const actionPointResultLabel = (result: SupportMeasureRow['result'], translate: (key: string) => string): string => {
+  const choice = SUPPORT_ACTION_POINT_RESULTS.find((candidate) => candidate.result === result);
+  return choice ? translate(choice.translationKey) : '';
+};
+
+/** The day a point was settled is carried only while the result still settles it, since the service cannot clear it. */
+const actionPointsOf = (
+  rows: SupportMeasureRow[],
+  translate: (key: string) => string
+): InvestigationBasisActionPoint[] =>
+  rows.map((row) => ({
+    title: row.title,
+    goal: row.goal,
+    dueAt: row.dueAt,
+    result: actionPointResultLabel(row.result, translate),
+    completedAt: supportMeasureIsSettled(row.result) ? row.completedAt : '',
+  }));
+
 const proposalParameters = (investigation: Investigation | undefined): { html: string; points: string[] } => ({
   html: htmlOf(investigation?.summary),
   points: linesOf(investigation?.summary),
@@ -617,6 +696,10 @@ const WRITTEN_EXAMINATIONS: Record<string, Sections> = {
   'premises.fireSafetyHtml': 'fire_safety',
   'investigation.premisesRemarksHtml': 'premises',
   'investigation.financialAssessmentHtml': 'financial_suitability',
+  faultsHtml: 'established_faults',
+  measuresTakenHtml: 'measures_taken',
+  permitHolderStatementHtml: 'permit_holder_statement',
+  assessmentHtml: 'assessment',
 };
 
 /** What the handler wrote about the premises, under whichever examination the errand type puts it. */
@@ -668,7 +751,7 @@ export const investigationBasisParameters = (input: InvestigationBasisInput): In
     caseType: caseTypeOf(errand),
     handlerName: input.handlerName,
     handlerTitle: HANDLER_TITLE,
-    ...ISSUER,
+    ...issuerOf(errand),
     communication: plainTextOf(texts.communication),
     childPerspectiveHtml: texts.child_perspective ?? '',
     legislationHtml: texts.legal_basis ?? '',
@@ -685,8 +768,8 @@ export const investigationBasisParameters = (input: InvestigationBasisInput): In
       ownershipHtml: texts.ownership ?? '',
       signatory: '',
       otherOfficers: otherOfficers(errand, input.companyEngagements),
-      associatedCompanies: associatedCompanies(errand, input.personEngagements),
     },
+    investigatedCompanies: investigatedCompanies(errand),
     application: {
       receivedAt: asDate(errand?.created),
       completeAt: supportApplicationCompleteAt(errand?.parameters),
@@ -735,6 +818,15 @@ export const investigationBasisParameters = (input: InvestigationBasisInput): In
     },
     personsOfInfluence: people,
     statements: basisStatements(input.statements, metadata),
+    faultsHtml: texts.established_faults ?? '',
+    measuresTakenHtml: texts.measures_taken ?? '',
+    permitHolderStatementHtml: texts.permit_holder_statement ?? '',
+    assessmentHtml: texts.assessment ?? '',
+    actionPoints: actionPointsOf(input.actionPoints, translate),
+    inspectionDate: input.origin?.inspectionDate ?? '',
+    inspectionCaseNumber: input.origin?.inspectionErrandNumber ?? '',
+    permitType: input.origin?.permitType ?? '',
+    permitCaseNumber: input.origin?.permitErrandNumber ?? '',
     investigation: {
       recommendationLabel: outcomeLabelOf(investigation?.recommendation, metadata),
       financialAssessmentHtml: texts.financial_suitability ?? '',
@@ -748,11 +840,16 @@ export const investigationBasisParameters = (input: InvestigationBasisInput): In
 const asTemplateParameters = (parameters: InvestigationBasisParameters): { [key: string]: string | Object } =>
   parameters as unknown as { [key: string]: string | Object };
 
-/** Watermarked, since the underlay the handler looks at is not the document the decision is taken on. */
+/**
+ * Watermarked, since the underlay the handler looks at is not the document the decision is taken on. It renders
+ * in the municipality of the premises, where the copy with that municipality's own letterhead stands, as the
+ * underlay the process files does.
+ */
 export const renderInvestigationBasisPreview = (
   template: string,
-  parameters: InvestigationBasisParameters
-): Promise<string> => renderTemplatePdfPreview(template, asTemplateParameters(parameters));
+  parameters: InvestigationBasisParameters,
+  municipalityId?: string
+): Promise<string> => renderTemplatePdfPreview(template, asTemplateParameters(parameters), municipalityId);
 
 export const investigationBasisHandlerName = (admin: Admin | undefined): string =>
   [admin?.firstName, admin?.lastName].filter(Boolean).join(' ') || admin?.displayName || '';
@@ -774,20 +871,19 @@ export const collectInvestigationBasisParameters = async (
   const { errand, municipalityId, metadata } = facts;
   const namespace = metadata?.namespace;
   const form = getDecisionBasisForm(errand, namespace);
-  const partyIdsOfInfluence = stakeholdersOf(errand)
-    .filter(isPbi)
-    .map((stakeholder) => stakeholder.externalId)
-    .filter((partyId): partyId is string => !!partyId);
   const companyPartyId = errand?.customer?.[0]?.externalId;
+  const isActionErrand = isSupportActionErrand(errand);
+  const inspectionErrandId = isActionErrand ? inspectionErrandIdOf(errand) : undefined;
 
-  const [statements, companyProfile, companyEngagements, personEngagements, schema] = await Promise.all([
+  const [statements, companyProfile, companyEngagements, schema, measures, origin] = await Promise.all([
     getSupportStatements(errand?.id ?? '', municipalityId).catch(() => []),
     companyPartyId ? getCompanyProfileByPartyId(companyPartyId).catch(() => undefined) : undefined,
     companyPartyId ? getLegalEntityEngagements(companyPartyId).catch(() => []) : [],
-    Promise.all(partyIdsOfInfluence.map((partyId) => getLegalEntityPersonEngagements(partyId).catch(() => []))).then(
-      (read) => read.flat()
-    ),
     form?.schemaId ? getRjsfSchema(municipalityId, form.schemaId).catch(() => null) : null,
+    isActionErrand ? getSupportMeasures(errand?.id ?? '', municipalityId).catch(() => []) : [],
+    inspectionErrandId
+      ? getSupportActionErrandOrigin(municipalityId, inspectionErrandId).catch(() => undefined)
+      : undefined,
   ]);
 
   return investigationBasisParameters({
@@ -800,7 +896,8 @@ export const collectInvestigationBasisParameters = async (
     attachments: facts.attachments,
     companyProfile,
     companyEngagements,
-    personEngagements,
+    actionPoints: supportMeasuresOfType(measures, SupportMeasureType.EXTERNAL).map(supportMeasureRow),
+    origin,
     metadata,
     handlerName: facts.handlerName,
     today: facts.today,

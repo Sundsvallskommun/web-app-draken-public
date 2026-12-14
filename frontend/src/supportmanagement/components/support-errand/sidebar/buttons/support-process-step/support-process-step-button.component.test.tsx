@@ -22,7 +22,7 @@ import {
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { FC, PropsWithChildren } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { mockEnv } from '../../../../../../tests/mock-env';
 import { SupportProcessStepButton } from './support-process-step-button.component';
@@ -41,8 +41,14 @@ vi.mock('@supportmanagement/services/support-decision-service', () => ({
   completeSupportDecision: vi.fn(),
   isSupportDecisionDraft: (decision: { decisionType?: string }) => decision.decisionType === 'PROPOSED',
   supportDecisionPermitType: () => 'SERVERINGSTILLSTAND',
+  ACTION_ERRAND_PERMIT_TYPE: 'ATGARD',
+  outcomeWithoutConditions: (outcome: string | undefined) => outcome ?? '',
+  supportDecisionOutcomeNames: () => ['APPROVAL', 'APPROVAL_WITH_CONDITIONS', 'REJECTED', 'INADMISSIBLE', 'DISMISSED'],
 }));
-vi.mock('@supportmanagement/services/support-errand-service', () => ({
+vi.mock('@supportmanagement/services/support-errand-service', async (importOriginal) => ({
+  lacksRequiredExternalCaseRegistrationNumber: (
+    await importOriginal<typeof import('@supportmanagement/services/support-errand-service')>()
+  ).lacksRequiredExternalCaseRegistrationNumber,
   getSupportErrandById: vi.fn(),
   closeSupportErrand: vi.fn(),
   setSupportErrandAdmin: vi.fn(),
@@ -307,6 +313,41 @@ test('an approved inspection needs no action points', async () => {
 
   await waitFor(() => expect(sendSupportProcessSignal).toHaveBeenCalledWith(ERRAND_ID, '2281', 'inspection_approved'));
   expect(getSupportMeasures).not.toHaveBeenCalled();
+});
+
+test('a summary the process has no step for is told apart from no summary at all', async () => {
+  anInspectionInDecision();
+  vi.mocked(inspectionProtocolSummary).mockReturnValue('revisit');
+
+  renderButton();
+
+  const button = await theButton();
+  button.click();
+
+  await waitFor(() =>
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'common:process.actions.inspection_summary_without_step', status: 'error' })
+    )
+  );
+  expect(sendSupportProcessSignal).not.toHaveBeenCalled();
+  expect(completeSupportDecision).not.toHaveBeenCalled();
+});
+
+test('an inspection without a summary at all is asked for one', async () => {
+  anInspectionInDecision();
+  vi.mocked(inspectionProtocolSummary).mockReturnValue(undefined);
+
+  renderButton();
+
+  const button = await theButton();
+  button.click();
+
+  await waitFor(() =>
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'common:process.actions.inspection_summary_needed', status: 'error' })
+    )
+  );
+  expect(sendSupportProcessSignal).not.toHaveBeenCalled();
 });
 
 test('an inspection the process has already moved on from concludes the draft instead of asking for a summary', async () => {
@@ -803,4 +844,106 @@ test('a schema that cannot be read holds the step rather than passing it on a gu
 
   await waitFor(() => expect(toast).toHaveBeenCalled());
   expect(sendSupportProcessSignal).not.toHaveBeenCalled();
+});
+
+describe('the registry number of a Timrå errand', () => {
+  const inReview = (municipality: string, number?: string, processKey?: string): SupportErrand =>
+    ({
+      ...errandAt('review_phase', ['review_completed', 'process_cancelled'], processKey),
+      parameters: [
+        { key: 'premisesMunicipalityId', values: [municipality] },
+        ...(number === undefined ? [] : [{ key: 'externalCaseRegistrationNumber', values: [number] }]),
+      ],
+    } as SupportErrand);
+  const explanation = () => document.querySelector('[data-cy="process-action-registration-number-required"]');
+
+  test.each([
+    ['without a number', undefined],
+    ['with only blanks', '   '],
+  ])('locks the step out of the review %s, and says why', async (_, number) => {
+    useSupportStore.setState({ supportErrand: inReview('2262', number) });
+
+    renderButton();
+
+    expect((await theButton('start_investigation')).disabled).toBe(true);
+    expect(explanation()?.textContent).toBe('common:process.actions.start_investigation.registration_number_required');
+  });
+
+  test('lets the errand out of the review once the number is saved', async () => {
+    useSupportStore.setState({ supportErrand: inReview('2262', 'TK 2026/42') });
+
+    renderButton();
+
+    expect((await theButton('start_investigation')).disabled).toBe(false);
+    expect(explanation()).toBeNull();
+  });
+
+  test('is asked of a Timrå inspection too, since the process prints it on the protocol it files', async () => {
+    useSupportStore.setState({ supportErrand: inReview('2262', undefined, 'internal-inspection') });
+
+    renderButton();
+
+    expect((await theButton('start_investigation')).disabled).toBe(true);
+    expect(explanation()?.textContent).toBe('common:process.actions.start_investigation.registration_number_required');
+  });
+
+  test('is not asked of a Sundsvall errand', async () => {
+    useSupportStore.setState({ supportErrand: inReview('2281') });
+
+    renderButton();
+
+    expect((await theButton('start_investigation')).disabled).toBe(false);
+    expect(explanation()).toBeNull();
+  });
+});
+
+test('the decision document is filed before the decision is concluded, so a letter that failed can be tried again', async () => {
+  const order: string[] = [];
+  const filer = vi.fn(async () => order.push('file'));
+  vi.mocked(completeSupportDecision).mockImplementation(async () => order.push('complete') as never);
+  useSupportStore.setState({ decisionDocumentFiler: filer });
+  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
+    process: {
+      processStatus: 'WAITING',
+      currentActivityId: 'decision_phase',
+      awaitingSignals: [{ name: 'decision_completed' }, { name: 'process_cancelled' }],
+    },
+    startability: 'LIVE_INSTANCE',
+  } as never);
+
+  renderButton();
+  (await theButton()).click();
+
+  await waitFor(() => expect(completeSupportDecision).toHaveBeenCalled());
+  expect(order).toEqual(['file', 'complete']);
+  useSupportStore.setState({ decisionDocumentFiler: undefined });
+});
+
+test('a decision document that cannot be rendered leaves the decision a draft and the errand where it stands', async () => {
+  // Concluding it would lock the decision and move the step on, and the letter could then never be filed at all.
+  useSupportStore.setState({
+    decisionDocumentFiler: vi.fn(async () => {
+      throw new Error('the template could not be rendered');
+    }),
+  });
+  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
+    process: {
+      processStatus: 'WAITING',
+      currentActivityId: 'decision_phase',
+      awaitingSignals: [{ name: 'decision_completed' }, { name: 'process_cancelled' }],
+    },
+    startability: 'LIVE_INSTANCE',
+  } as never);
+
+  renderButton();
+  (await theButton()).click();
+
+  await waitFor(() =>
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'common:process.actions.document_not_filed', status: 'error' })
+    )
+  );
+  expect(completeSupportDecision).not.toHaveBeenCalled();
+  expect(sendSupportProcessSignal).not.toHaveBeenCalled();
+  useSupportStore.setState({ decisionDocumentFiler: undefined });
 });

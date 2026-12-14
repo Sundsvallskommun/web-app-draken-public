@@ -12,6 +12,7 @@ import {
   forwardSupportErrand,
   getLabelCategorizationHeading,
   getStakeholderOrganizationNumber,
+  lacksRequiredExternalCaseRegistrationNumber,
   mapApiSupportErrandToSupportErrand,
   SupportErrand,
   supportErrandHasAnIdentifiedApplicant,
@@ -19,6 +20,7 @@ import {
   supportErrandRejectionReason,
   updateSupportErrand,
 } from './support-errand-service';
+import { supportPermitHolderName } from './support-stakeholder-service';
 
 vi.mock('@common/components/file-upload/file-upload.component', () => ({
   imageMimeTypes: [],
@@ -234,6 +236,56 @@ describe('getStakeholderOrganizationNumber', () => {
   });
 });
 
+describe('the organisation name of a stakeholder', () => {
+  const { mockCompanyName, mockFirstName, mockLastName } = mockEnv;
+  const stakeholder = (overrides: Record<string, unknown>) =>
+    ({ role: 'PRIMARY', firstName: mockFirstName, lastName: mockLastName, ...overrides } as never);
+  const errandOf = (overrides: Record<string, unknown>) =>
+    mapApiSupportErrandToSupportErrand(apiErrand({ stakeholders: [stakeholder(overrides)] }));
+  const applicantOf = (overrides: Record<string, unknown>) => errandOf(overrides).customer[0];
+
+  test('a person keeps their two names and carries no organisation name', () => {
+    const applicant = applicantOf({ externalIdType: ExternalIdType.PRIVATE });
+
+    expect(applicant.organizationName).toBe('');
+    expect([applicant.firstName, applicant.lastName].join(' ')).toBe(`${mockFirstName} ${mockLastName}`);
+  });
+
+  test('a person loses an organisation name an earlier save wrote from their first name', () => {
+    const applicant = applicantOf({ externalIdType: ExternalIdType.PRIVATE, organizationName: mockFirstName });
+
+    expect(applicant.organizationName).toBe('');
+  });
+
+  test('an organisation keeps the name the service holds', () => {
+    const applicant = applicantOf({ externalIdType: ExternalIdType.COMPANY, organizationName: mockCompanyName });
+
+    expect(applicant.organizationName).toBe(mockCompanyName);
+  });
+
+  test('a legacy organisation is still named by the firstName it was registered with', () => {
+    const applicant = applicantOf({
+      externalIdType: ExternalIdType.ENTERPRISE,
+      firstName: mockCompanyName,
+      lastName: undefined,
+    });
+
+    expect(applicant.organizationName).toBe(mockCompanyName);
+  });
+
+  test('a contact is read the same way as the applicant', () => {
+    const errand = errandOf({ role: 'CONTACT', externalIdType: ExternalIdType.PRIVATE });
+
+    expect(errand.contacts[0].organizationName).toBe('');
+  });
+
+  test('a document names the permit holder by first and last name', () => {
+    const errand = errandOf({ externalIdType: ExternalIdType.PRIVATE });
+
+    expect(supportPermitHolderName(errand)).toBe(`${mockFirstName} ${mockLastName}`);
+  });
+});
+
 describe('supportErrandRejectionReason', () => {
   const rejection = (status: number, message?: string) => ({ response: { status, data: { message } } });
 
@@ -326,5 +378,24 @@ describe('supportErrandHasAnIdentifiedApplicant', () => {
     const customer = [{ role: 'PRIMARY' }, { role: 'PRIMARY', externalId: PARTY_ID }];
 
     expect(supportErrandHasAnIdentifiedApplicant(errandWith(customer))).toBe(true);
+  });
+});
+
+const parameters = (municipality: string, number?: string) => [
+  { key: 'premisesMunicipalityId', values: [municipality] },
+  ...(number === undefined ? [] : [{ key: 'externalCaseRegistrationNumber', values: [number] }]),
+];
+
+describe('the registry number of an errand', () => {
+  test('is required in Timrå', () => {
+    expect(lacksRequiredExternalCaseRegistrationNumber(parameters('2262'))).toBe(true);
+    expect(lacksRequiredExternalCaseRegistrationNumber(parameters('2262', '  '))).toBe(true);
+    expect(lacksRequiredExternalCaseRegistrationNumber(parameters('2262', 'TK 2026/1'))).toBe(false);
+  });
+
+  test('is optional elsewhere, and where no municipality is chosen', () => {
+    expect(lacksRequiredExternalCaseRegistrationNumber(parameters('2281'))).toBe(false);
+    expect(lacksRequiredExternalCaseRegistrationNumber([])).toBe(false);
+    expect(lacksRequiredExternalCaseRegistrationNumber(undefined)).toBe(false);
   });
 });

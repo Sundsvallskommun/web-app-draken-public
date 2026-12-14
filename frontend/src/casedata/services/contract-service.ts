@@ -120,6 +120,7 @@ export const isLeaseAgreement = (contractType: ContractType) =>
     ContractType.SHORT_TERM_LEASE_AGREEMENT,
     ContractType.LEASEHOLD,
     ContractType.OBJECT_LEASE,
+    ContractType.MAINTENANCE_AGREEMENT,
   ].includes(contractType);
 
 export const hasRecurringFee = (contractType: ContractType, leaseType?: LeaseType) =>

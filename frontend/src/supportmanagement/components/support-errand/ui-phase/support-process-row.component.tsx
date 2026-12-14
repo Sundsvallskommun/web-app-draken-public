@@ -14,7 +14,7 @@ import {
   supportProcessStepKeys,
 } from '@supportmanagement/services/support-process-service';
 import { CircleAlert, CircleCheck } from 'lucide-react';
-import { FC } from 'react';
+import { FC, JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const ProcessStateIcon: FC<{ failed: boolean; completed: boolean; working: boolean }> = ({
@@ -72,6 +72,12 @@ export const SupportProcessRow: FC<{ working: boolean }> = ({ working }) => {
   // past the last: then every step, the last one included, is ticked off.
   const currentStep = completed ? steps.length : stepIndex;
 
+  const processLabel = (content: string | JSX.Element) => (
+    <Label rounded color={completed ? 'gronsta' : 'tertiary'} inverted={!failed}>
+      {content}
+    </Label>
+  );
+
   return (
     <div
       className="flex items-center gap-12 rounded-xl border-1 h-[40px] w-fit px-12 whitespace-nowrap"
@@ -94,10 +100,9 @@ export const SupportProcessRow: FC<{ working: boolean }> = ({ working }) => {
           activityId={process.currentActivityId}
         />
       )}
-      <Label rounded color={completed ? 'gronsta' : 'tertiary'} inverted={!failed}>
-        {working ? <Spinner size={1} className="mr-8" aria-hidden="true" /> : null}
-        {t(statusKey, { defaultValue: process.processStatus })}
-      </Label>
+      {statusKey !== 'common:process.status.waiting' &&
+        processLabel(t(statusKey, { defaultValue: process.processStatus }))}
+      {working ? processLabel(<Spinner size={1} className="mr-8" aria-hidden="true" />) : null}
       {failed && errorMessage ? (
         <span className="text-small text-dark-secondary" title={errorMessage.detail} data-cy="process-error">
           {t(errorMessage.key, errorMessage.values)}

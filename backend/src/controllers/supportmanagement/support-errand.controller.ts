@@ -42,6 +42,7 @@ import {
   buildErrandFilter,
   ErrandFilterInput,
   getNewErrandDefaults,
+  newErrandParameters,
   resolveDefaultLabels,
   stripErrandVersions,
   SupportStakeholderRole,
@@ -346,6 +347,11 @@ export class NewSupportErrandDto {
   @IsArray()
   @IsOptional()
   @ValidateNested({ each: true })
+  @TypeTransformer(() => CParameter)
+  parameters?: Parameter[];
+  @IsArray()
+  @IsOptional()
+  @ValidateNested({ each: true })
   @TypeTransformer(() => CSupportStakeholder)
   stakeholders?: CSupportStakeholder[];
   @IsArray()
@@ -527,6 +533,7 @@ export class SupportErrandController {
     @QueryParam('size') size: number,
     @QueryParam('query') query: string,
     @QueryParam('stakeholders') stakeholders: string,
+    @QueryParam('hasCustomer') hasCustomer: boolean,
     @QueryParam('priority') priority: string,
     @QueryParam('category') category: string,
     @QueryParam('type') type: string,
@@ -551,6 +558,7 @@ export class SupportErrandController {
     const filter = await this.buildFilterForRequest(req, {
       query,
       stakeholders,
+      hasCustomer,
       priority,
       category,
       type,
@@ -663,7 +671,7 @@ export class SupportErrandController {
       status: Status.NEW,
       channel: ContactChannelType.PHONE,
       title: 'Empty errand',
-      parameters: errandDefaults?.parameters,
+      parameters: newErrandParameters(errandDefaults?.parameters, prefill?.parameters),
       ...(prefill?.stakeholders ? { stakeholders: prefill.stakeholders } : {}),
       ...(prefill?.jsonParameters ? { jsonParameters: prefill.jsonParameters } : {}),
     };

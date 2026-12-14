@@ -1,11 +1,12 @@
 import { Stakeholder as SupportStakeholder } from '@common/data-contracts/supportmanagement/data-contracts';
 import { formatOrgNr, OrgNumberFormat } from '@common/services/helper-service';
 import { engagementRoles } from '@common/services/legal-entity-service';
+import { InvestigationArea, type InvestigationAreaName } from '@supportmanagement/investigations';
 import { LegalEntityEngagement } from 'src/data-contracts/backend/data-contracts';
 
 import type { ChosenCompany } from '../components/support-errand/company-engagements/company-engagement-choice.component';
 import type { SupportErrand, SupportStakeholderFormModel } from './support-errand-service';
-import { getErrandParameterValue, getStakeholderOrganizationNumber } from './support-errand-service';
+import { getStakeholderOrganizationNumber, premisesMunicipalityOf } from './support-errand-service';
 import { premisesValue } from './support-form-value-service';
 import {
   engagementIsPerson,
@@ -145,6 +146,15 @@ const SUPPORT_REFERRAL_TEMPLATES: SupportReferralTemplate[] = [
   },
 ];
 
+/**
+ * What an errand type that covers more than one trade offers. An action errand follows the area the handler
+ * named for its investigation, not its process key: both inspection processes raise the same action errand.
+ */
+const PERMIT_KIND_OF_AREA: Record<InvestigationAreaName, PermitKindName> = {
+  [InvestigationArea.ALCOHOL]: PermitKind.SERVING,
+  [InvestigationArea.TOBACCO]: PermitKind.TOBACCO,
+};
+
 const permitKindOfErrand = (errand: SupportErrand | undefined): PermitKindName | undefined => {
   const processKey = errand?.process?.processKey;
   return processKey ? PERMIT_KIND_OF_PROCESS[processKey] : undefined;
@@ -155,10 +165,11 @@ const servesTheErrand = (template: SupportReferralTemplate, kind: PermitKindName
 
 export const supportStatementTemplates = (
   counterpartyName: string | undefined,
-  errand?: SupportErrand
+  errand?: SupportErrand,
+  area?: InvestigationAreaName
 ): SupportStatementTemplate[] => {
   const key = supportStatementCounterpartyKey(counterpartyName);
-  const kind = permitKindOfErrand(errand);
+  const kind = area ? PERMIT_KIND_OF_AREA[area] : permitKindOfErrand(errand);
 
   return SUPPORT_REFERRAL_TEMPLATES.filter(
     (template) => (template.counterpartyKey === key && servesTheErrand(template, kind)) || !template.counterpartyKey
@@ -313,12 +324,16 @@ const MUNICIPALITY_OF_CODE: Record<string, string> = {
 const MUNICIPALITY_WITHOUT_A_CODE = 'Sundsvalls kommun';
 
 const municipalityOfErrand = (errand: SupportErrand | undefined): string =>
-  MUNICIPALITY_OF_CODE[getErrandParameterValue(errand?.parameters, 'premisesMunicipalityId')] ??
-  MUNICIPALITY_WITHOUT_A_CODE;
+  MUNICIPALITY_OF_CODE[premisesMunicipalityOf(errand?.parameters)] ?? MUNICIPALITY_WITHOUT_A_CODE;
 
 /**
  * The authority asking, which is the alcohol and tobacco unit itself. It handles the permits of
  * every municipality the e-service offers, so it is the same whichever one the errand names.
+ *
+ * A referral is therefore rendered in the draken's own municipality and not in the municipality of the premises,
+ * even though the certificates are rendered there: the letter is the unit's own, and the municipality it asks
+ * about travels as a parameter. Templating keeps a copy of the referrals per municipality too, and they are
+ * deliberately left unused.
  */
 const REQUESTER = {
   requesterAuthority: 'Sundsvalls kommun, Individ- och arbetsmarknadsförvaltningen, Alkohol- och tobaksenheten',
@@ -427,6 +442,7 @@ const parametersOfTemplate = (facts: SupportStatementTemplateFacts): Record<stri
 
   if (facts.identifier === 'tax-agency-request-serving') {
     return {
+      caseNumber,
       handlerName: facts.handlerName,
       handlerEmail: facts.handlerEmail,
       municipality,

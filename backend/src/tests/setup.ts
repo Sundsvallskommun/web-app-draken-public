@@ -11,6 +11,7 @@ import {
   MOCK_AUTHORIZED_GROUPS,
   MOCK_DEVELOPER_GROUP,
   MOCK_SUPERADMIN_GROUP,
+  mockHandledMunicipalityId,
   mockMunicipalityId,
   mockSupportNamespace,
 } from './helpers/mock-data';
@@ -38,6 +39,7 @@ process.env.AUTHORIZED_GROUPS = process.env.AUTHORIZED_GROUPS ?? MOCK_AUTHORIZED
 // builds its URLs from, so tests see stable, non-undefined values. The same constants are
 // imported by the tests that assert against these URLs, so the two cannot drift.
 process.env.MUNICIPALITY_ID = process.env.MUNICIPALITY_ID ?? mockMunicipalityId;
+process.env.AOT_MUNICIPALITY_IDS = process.env.AOT_MUNICIPALITY_IDS ?? mockHandledMunicipalityId;
 process.env.SUPPORTMANAGEMENT_NAMESPACE = process.env.SUPPORTMANAGEMENT_NAMESPACE ?? mockSupportNamespace;
 
 // apiURL() prefixes relative urls with API_BASE_URL; without it they start with 'undefined/'.

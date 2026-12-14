@@ -4,6 +4,7 @@ import { PdfPreview } from '@common/components/template-preview/pdf-preview.comp
 import type { Investigation } from '@common/data-contracts/supportmanagement/data-contracts';
 import { Button, Icon } from '@sk-web-gui/react';
 import { useConfigStore, useMetadataStore, useSupportStore, useUserStore } from '@stores/index';
+import { documentMunicipalityOf } from '@supportmanagement/services/support-errand-service';
 import {
   collectInvestigationBasisParameters,
   investigationBasisHandlerName,
@@ -56,7 +57,13 @@ export const InvestigationBasis: FC<InvestigationBasisProps> = ({ investigation,
     setRendering(true);
     setFailed(false);
     try {
-      setPdf(await renderInvestigationBasisPreview(template, await readTheFacts()));
+      setPdf(
+        await renderInvestigationBasisPreview(
+          template,
+          await readTheFacts(),
+          documentMunicipalityOf(supportErrand?.parameters)
+        )
+      );
     } catch (failure) {
       setFailed(true);
       setReason(reasonOf(failure));

@@ -2,7 +2,10 @@ import type { Decision } from '@common/data-contracts/supportmanagement/data-con
 import { Button, useConfirm } from '@sk-web-gui/react';
 import { useConfigStore, useSupportStore, useUserStore } from '@stores/index';
 import { getSupportDecisions } from '@supportmanagement/services/support-decision-service';
-import { Status } from '@supportmanagement/services/support-errand-service';
+import {
+  lacksRequiredExternalCaseRegistrationNumber,
+  Status,
+} from '@supportmanagement/services/support-errand-service';
 import {
   awaitedGateOfStep,
   getSupportErrandProcess,
@@ -48,6 +51,10 @@ export const SupportProcessStepButton: FC<{
 
   const signalIsOutstanding = Boolean(processSignal && errandId && processSignal.errandId === errandId);
   const somethingIsUnsaved = Object.values(unsavedTabs).some(Boolean);
+  // Read off the errand as saved, so a number typed but not yet saved does not open the step.
+  const lacksRegistrationNumber =
+    !!stepAction?.requiresExternalCaseRegistrationNumber &&
+    lacksRequiredExternalCaseRegistrationNumber(supportErrand?.parameters);
   const modified = supportErrand?.modified;
 
   const noProcessYet = !hasSupportErrandProcess(supportErrand);
@@ -115,6 +122,7 @@ export const SupportProcessStepButton: FC<{
   const start = async (action: ProcessAction) => {
     if (action.requiresRegistrationInputs && !(await gates.registrationIsComplete())) return;
     if (action.requiresPermitInputs && !(await gates.permitInputsAreInPlace())) return;
+    if (action.requiresInvestigationArea && !(await gates.investigationNamesItsArea())) return;
     if (action.requiresAnsweredStatements && !(await gates.statementsAllowADecision())) return;
 
     if (!action.requiresDecisionOutcome) return carryOut(action);
@@ -149,6 +157,7 @@ export const SupportProcessStepButton: FC<{
         !!running ||
         signalIsOutstanding ||
         somethingIsUnsaved ||
+        (action.requiresExternalCaseRegistrationNumber && lacksRegistrationNumber) ||
         (signalIsRequired(action, processIsOver) && !awaitingSignal?.name) ||
         (action.startsProcess && needsAChoice)
       }
@@ -188,6 +197,11 @@ export const SupportProcessStepButton: FC<{
   return (
     <>
       {actionButton(stepAction)}
+      {lacksRegistrationNumber ? (
+        <p className="text-small text-dark-secondary mb-12" data-cy="process-action-registration-number-required">
+          {t('common:process.actions.start_investigation.registration_number_required')}
+        </p>
+      ) : null}
       {somethingIsUnsaved ? (
         <p className="text-small text-dark-secondary mb-12" data-cy="process-action-unsaved">
           {t('common:process.actions.unsaved')}
