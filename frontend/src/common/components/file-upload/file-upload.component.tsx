@@ -1,5 +1,9 @@
 import { MEXAttachmentLabels, PTAttachmentLabels } from '@casedata/interfaces/attachment';
 import { MAX_FILE_SIZE_MB } from '@casedata/services/casedata-attachment-service';
+import {
+  AttachmentPurposeOption,
+  AttachmentPurposeOptions,
+} from '@common/components/attachment-purpose/attachment-purpose-options.component';
 import iconMap from '@common/components/lucide-icon-map/lucide-icon-map.component';
 import { isMEX } from '@common/services/application-service';
 import { appConfig } from '@config/appconfig';
@@ -29,7 +33,7 @@ const FileUpload: FC<{
   allowNameChange?: boolean;
   helperText?: string;
   /** Selectable purposes per file; the select is left out when there are none. */
-  purposes?: { id: string; label: string }[];
+  purposes?: AttachmentPurposeOption[];
 }> = (props) => {
   const {
     dragDrop,
@@ -356,11 +360,7 @@ const FileUpload: FC<{
                         {...register(`${fieldName}.${index}.purposeId`)}
                       >
                         <Select.Option value="">Välj typ av bilaga</Select.Option>
-                        {purposes.map((purpose) => (
-                          <Select.Option key={purpose.id} value={purpose.id}>
-                            {purpose.label}
-                          </Select.Option>
-                        ))}
+                        <AttachmentPurposeOptions purposes={purposes} />
                       </Select>
                     </FormControl>
                   ) : null}

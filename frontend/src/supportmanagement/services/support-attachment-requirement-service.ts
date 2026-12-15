@@ -1,3 +1,5 @@
+import type { AttachmentPurposeOption } from '@common/components/attachment-purpose/attachment-purpose-options.component';
+import type { AttachmentPurpose } from '@common/data-contracts/supportmanagement/data-contracts';
 import type { RJSFSchema } from '@rjsf/utils';
 import { customizeValidator } from '@rjsf/validator-ajv8';
 import Ajv2020 from 'ajv/dist/2020';
@@ -74,4 +76,44 @@ export const missingAttachments = (
 ): AttachmentRequirement[] => {
   const delivered = purposesOf(attachments);
   return requiredAttachments(schema, answers).filter((requirement) => !delivered.has(requirement.key));
+};
+
+type SelectablePurpose = AttachmentPurpose & { id: string };
+
+interface AttachmentPurposeGroupLabels {
+  errandType: string;
+  other: string;
+}
+
+const isSelectable = (purpose: AttachmentPurpose): purpose is SelectablePurpose => !!purpose.id && !purpose.deprecated;
+
+const bySortOrder = (a: SelectablePurpose, b: SelectablePurpose): number => (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+
+export const attachmentPurposeOptions = (
+  schema: RJSFSchema | null | undefined,
+  purposes: readonly AttachmentPurpose[] | undefined,
+  groupLabels: AttachmentPurposeGroupLabels
+): AttachmentPurposeOption[] => {
+  const selectable = (purposes ?? []).filter(isSelectable);
+  const purposeByName = new Map(selectable.map((purpose) => [purpose.name, purpose]));
+  const offeredIds = new Set<string>();
+
+  const forErrandType = attachmentRequirementsOfSchema(schema).flatMap((requirement) => {
+    const purpose = purposeByName.get(requirement.key);
+    if (!purpose || offeredIds.has(purpose.id)) return [];
+
+    offeredIds.add(purpose.id);
+    return [{ id: purpose.id, label: requirement.label, group: groupLabels.errandType }];
+  });
+
+  const other = selectable
+    .filter((purpose) => !offeredIds.has(purpose.id))
+    .sort(bySortOrder)
+    .map((purpose) => ({
+      id: purpose.id,
+      label: purpose.displayName || purpose.name,
+      ...(forErrandType.length > 0 ? { group: groupLabels.other } : {}),
+    }));
+
+  return [...forErrandType, ...other];
 };

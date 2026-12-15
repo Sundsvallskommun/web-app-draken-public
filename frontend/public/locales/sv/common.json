@@ -687,7 +687,9 @@
     "change_purpose_body": "Vill du ändra typ av bilaga för {{fileName}} till {{purpose}}?",
     "confirm_yes": "Ja",
     "confirm_no": "Nej",
-    "change_purpose_error": "Bilagetypen kunde inte sparas"
+    "change_purpose_error": "Bilagetypen kunde inte sparas",
+    "purpose_group_errand_type": "Bilagor som ärendetypen begär",
+    "purpose_group_other": "Övriga bilagetyper"
   },
   "statements": {
     "description": "Hantera varje remiss på ett ställe: välj instans, skapa underlag (PDF), och registrera status och utfall när svaret kommer. Om en instans avstyrker på saklig grund kan det utgöra skäl för avslag.",

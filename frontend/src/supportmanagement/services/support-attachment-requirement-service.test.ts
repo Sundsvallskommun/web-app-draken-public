@@ -1,7 +1,9 @@
+import type { AttachmentPurpose } from '@common/data-contracts/supportmanagement/data-contracts';
 import type { RJSFSchema } from '@rjsf/utils';
 import { describe, expect, test } from 'vitest';
 
 import {
+  attachmentPurposeOptions,
   attachmentRequirementsOfSchema,
   missingAttachments,
   requiredAttachments,
@@ -178,5 +180,64 @@ describe('the three levels the published schemas use', () => {
 
     expect(keysOf(requiredAttachments(EVERY_LEVEL_SCHEMA, answers))).not.toContain('MENU');
     expect(keysOf(missingAttachments(EVERY_LEVEL_SCHEMA, answers, undefined))).not.toContain('MENU');
+  });
+});
+
+describe('attachmentPurposeOptions', () => {
+  const GROUP_LABELS = { errandType: 'Bilagor som ärendetypen begär', other: 'Övriga bilagetyper' };
+
+  const PURPOSES: AttachmentPurpose[] = [
+    { id: 'id-menu', name: 'MENU', displayName: 'Matsedel', sortOrder: 3 },
+    { id: 'id-budget', name: 'BUDGET', displayName: 'Budgetunderlag', sortOrder: 2 },
+    { id: 'id-power', name: 'POWER_OF_ATTORNEY', displayName: 'Fullmaktshandling', sortOrder: 1 },
+    { id: 'id-decision', name: 'DECISION_BASIS', displayName: 'Beslutsunderlag', sortOrder: 4 },
+    { id: 'id-old', name: 'OLD_PURPOSE', displayName: 'Utgången typ', sortOrder: 5, deprecated: true },
+    { name: 'WITHOUT_ID', displayName: 'Saknar id' },
+  ];
+
+  const labelsOf = (options: { label: string }[]) => options.map((option) => option.label);
+
+  test('the errand type comes first, in the schema order and with the schema wording', () => {
+    const options = attachmentPurposeOptions(EVERY_LEVEL_SCHEMA, PURPOSES, GROUP_LABELS);
+
+    expect(options.slice(0, 3)).toEqual([
+      { id: 'id-budget', label: 'Budget', group: GROUP_LABELS.errandType },
+      { id: 'id-power', label: 'Fullmakt', group: GROUP_LABELS.errandType },
+      { id: 'id-menu', label: 'Meny', group: GROUP_LABELS.errandType },
+    ]);
+  });
+
+  test('the rest of the namespace follows under its own group, by sort order', () => {
+    const options = attachmentPurposeOptions(EVERY_LEVEL_SCHEMA, PURPOSES, GROUP_LABELS);
+
+    expect(options.slice(3)).toEqual([{ id: 'id-decision', label: 'Beslutsunderlag', group: GROUP_LABELS.other }]);
+  });
+
+  test('a purpose without an id, and a deprecated one, are never offered', () => {
+    expect(labelsOf(attachmentPurposeOptions(EVERY_LEVEL_SCHEMA, PURPOSES, GROUP_LABELS))).not.toContain(
+      'Utgången typ'
+    );
+    expect(labelsOf(attachmentPurposeOptions(EVERY_LEVEL_SCHEMA, PURPOSES, GROUP_LABELS))).not.toContain('Saknar id');
+  });
+
+  test('without a schema every purpose is offered ungrouped, as before', () => {
+    const options = attachmentPurposeOptions(null, PURPOSES, GROUP_LABELS);
+
+    expect(options).toEqual([
+      { id: 'id-power', label: 'Fullmaktshandling' },
+      { id: 'id-budget', label: 'Budgetunderlag' },
+      { id: 'id-menu', label: 'Matsedel' },
+      { id: 'id-decision', label: 'Beslutsunderlag' },
+    ]);
+  });
+
+  test('a schema whose keys the namespace does not know leaves the list ungrouped', () => {
+    const schema = { 'x-attachments': [{ key: 'UNKNOWN_KEY', label: 'Okänd bilaga' }] } as RJSFSchema;
+
+    expect(attachmentPurposeOptions(schema, PURPOSES, GROUP_LABELS).every((option) => !option.group)).toBe(true);
+  });
+
+  test('no purposes at all gives no options', () => {
+    expect(attachmentPurposeOptions(EVERY_LEVEL_SCHEMA, undefined, GROUP_LABELS)).toEqual([]);
   });
 });
