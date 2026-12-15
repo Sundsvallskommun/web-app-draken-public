@@ -1,6 +1,8 @@
+import { AttachmentPurposeOptions } from '@common/components/attachment-purpose/attachment-purpose-options.component';
 import FileUpload from '@common/components/file-upload/file-upload.component';
 import { FileUploadWrapper } from '@common/components/file-upload/file-upload-dragdrop-context';
 import { imageMimeTypes } from '@common/components/file-upload/mime-types';
+import { useJsonSchemaByName } from '@common/components/json/hooks/useJsonSchemaByName';
 import iconMap from '@common/components/lucide-icon-map/lucide-icon-map.component';
 import { getAttachmentChannelLabel, isKnownAttachmentChannel } from '@common/interfaces/attachment-channel';
 import { isKC } from '@common/services/application-service';
@@ -21,6 +23,7 @@ import {
   useSnackbar,
 } from '@sk-web-gui/react';
 import { useConfigStore, useMetadataStore, useSupportStore } from '@stores/index';
+import { attachmentPurposeOptions } from '@supportmanagement/services/support-attachment-requirement-service';
 import {
   ACCEPTED_UPLOAD_FILETYPES,
   deleteSupportAttachment,
@@ -31,6 +34,7 @@ import {
   SupportAttachment,
   updateSupportAttachmentPurpose,
 } from '@supportmanagement/services/support-attachment-service';
+import { jsonParameterForSchema, schemaNameForErrand } from '@supportmanagement/services/support-errand-schema-service';
 import {
   getSupportErrandById,
   isSupportErrandLocked,
@@ -77,10 +81,7 @@ export const SupportErrandAttachmentsTab: FC<{
   const supportAttachments = useSupportStore((s) => s.supportAttachments);
   const municipalityId = useConfigStore((s) => s.municipalityId);
   const attachmentPurposes = useMetadataStore((s) => s.supportMetadata?.attachmentPurposes);
-  const purposes = (attachmentPurposes ?? [])
-    .filter((p) => p.id && !p.deprecated)
-    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-    .map((p) => ({ id: p.id!, label: p.displayName || p.name }));
+  const namespace = useMetadataStore((s) => s.supportMetadata?.namespace);
   const [modalAttachment, setModalAttachment] = useState<SingleSupportAttachment>();
   const [addNewAttachment, setAddNewAttachment] = useState(false);
   const [modalFetching, setModalFetching] = useState(false);
@@ -98,6 +99,14 @@ export const SupportErrandAttachmentsTab: FC<{
   const [editingPurposeId, setEditingPurposeId] = useState<string>();
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [statementAttachmentIds, setStatementAttachmentIds] = useState<Set<string>>();
+
+  const schemaName = schemaNameForErrand(supportErrand, namespace);
+  const storedParameter = jsonParameterForSchema(supportErrand, schemaName);
+  const { schema } = useJsonSchemaByName(municipalityId, schemaName, storedParameter?.schemaId);
+  const purposes = attachmentPurposeOptions(schema, attachmentPurposes, {
+    errandType: t('common:attachments.purpose_group_errand_type'),
+    other: t('common:attachments.purpose_group_other'),
+  });
 
   const modalFocus = useRef<HTMLButtonElement>(null);
   const setModalFocus = () => {
@@ -579,11 +588,7 @@ export const SupportErrandAttachmentsTab: FC<{
                       onBlur={() => setEditingPurposeId(undefined)}
                     >
                       <Select.Option value="">{t('common:attachments.purpose_placeholder')}</Select.Option>
-                      {purposes.map((purpose) => (
-                        <Select.Option key={purpose.id} value={purpose.id}>
-                          {purpose.label}
-                        </Select.Option>
-                      ))}
+                      <AttachmentPurposeOptions purposes={purposes} />
                     </Select>
                   ) : (
                     <p
