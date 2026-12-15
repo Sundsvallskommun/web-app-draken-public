@@ -3,6 +3,7 @@ import { useUnsavedEdits } from '@common/hooks/use-unsaved-edits';
 import { renderTemplateHtml } from '@common/services/template-render-service';
 import { Button, Spinner, useSnackbar } from '@sk-web-gui/react';
 import { useConfigStore, useMetadataStore, useSupportStore, useUserStore } from '@stores/index';
+import { decisionPermit } from '@supportmanagement/components/support-errand/tabs/decision/decision-permit';
 import {
   type ExaminedInvestigation,
   type InvestigationAreaName,
@@ -13,7 +14,7 @@ import {
 } from '@supportmanagement/investigations';
 import { inspectionErrandIdOf } from '@supportmanagement/services/support-action-errand-service';
 import {
-  ACTION_ERRAND_PERMIT_TYPE,
+  selectableSupportDecisionOutcomes,
   supportDecisionOutcomesOf,
 } from '@supportmanagement/services/support-decision-service';
 import { isSupportMigratedErrand } from '@supportmanagement/services/support-errand-service';
@@ -32,7 +33,6 @@ import {
   saveSupportInvestigationSection,
   startSupportInvestigation,
 } from '@supportmanagement/services/support-investigation-service';
-import { isSupportActionErrand } from '@supportmanagement/services/support-measure-service';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -103,10 +103,10 @@ const ExaminedInvestigationBody: React.FC<InvestigationTabProps & { variant: Exa
   const { values, set, load, merge, edited } = useUnsavedEdits(conclusionEditsOf(undefined));
 
   const registeredOutcomes = supportMetadata?.decisionOutcomes ?? [];
-  // An action errand is recommended with the outcomes its own process knows, not with the ones a permit is granted by.
-  const outcomes = isSupportActionErrand(supportErrand)
-    ? supportDecisionOutcomesOf(registeredOutcomes, ACTION_ERRAND_PERMIT_TYPE)
-    : registeredOutcomes;
+  const permit = decisionPermit(supportErrand);
+  const outcomes = selectableSupportDecisionOutcomes(
+    supportDecisionOutcomesOf(registeredOutcomes, permit.type, permit.processKey)
+  );
   const setTabSaver = useSupportStore((s) => s.setTabSaver);
   const saver = useCallback(() => saveLatest.current?.() ?? Promise.resolve(true), []);
 
