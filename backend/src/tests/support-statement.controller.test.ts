@@ -1,3 +1,5 @@
+import FormData from 'form-data';
+
 import { SupportStatementController } from '@/controllers/supportmanagement/support-statement.controller';
 
 import { mockReq, mockRes } from './helpers/http';
@@ -9,15 +11,15 @@ const attachmentId = 'f1a0b2c3-4d5e-6f70-8192-a3b4c5d6e7f8';
 
 const file = () => ({ buffer: Buffer.from('%PDF-1.7'), originalname: 'remiss.pdf' }) as Express.Multer.File;
 
-const makeController = (location: string | null = `/attachments/${attachmentId}`) => {
+const makeController = (location: string | null = `/attachments/${attachmentId}`, attachments: { fileName?: string }[] = []) => {
   const controller = new SupportStatementController();
   const api = {
-    get: vi.fn(async (config: { url?: string }) =>
-      config.url?.includes('attachmentpurposes')
-        ? { data: [{ id: 'purpose-1', name: 'REFERRAL_POLICE_RESPONSE' }] }
-        : { data: { id: statementId, attachments: [] } },
-    ),
-    post: vi.fn(async (_config: { url?: string }) => ({ data: undefined, location: location ?? undefined })),
+    get: vi.fn(async (config: { url?: string }) => {
+      if (config.url?.includes('attachmentpurposes')) return { data: [{ id: 'purpose-1', name: 'REFERRAL_POLICE_RESPONSE' }] };
+      if (config.url?.endsWith(`/errands/${errandId}/attachments`)) return { data: attachments };
+      return { data: { id: statementId, attachments: [] } };
+    }),
+    post: vi.fn(async (_config: { url?: string; data?: FormData }) => ({ data: undefined, location: location ?? undefined })),
     patch: vi.fn(async (_config: { url?: string; data?: unknown }) => ({ data: {} })),
   };
   Object.assign(controller as object, { apiService: api });
@@ -38,6 +40,22 @@ describe('uploading an attachment to a statement', () => {
       url: expect.stringContaining(`errands/${errandId}/attachments/${attachmentId}`),
       data: { purpose: { id: 'purpose-1' } },
     });
+  });
+
+  it('keeps the name of a file the errand does not hold', async () => {
+    const { controller, api } = makeController();
+
+    await upload(controller);
+
+    expect(api.post.mock.calls[0][0].data?.getBuffer().toString()).toContain('filename="remiss.pdf"');
+  });
+
+  it('numbers a filename the errand already holds', async () => {
+    const { controller, api } = makeController(undefined, [{ fileName: 'remiss.pdf' }, {}]);
+
+    await upload(controller);
+
+    expect(api.post.mock.calls[0][0].data?.getBuffer().toString()).toContain('filename="remiss (2).pdf"');
   });
 
   it('does not guess the attachment by reading the statement before and after', async () => {

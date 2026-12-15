@@ -13,6 +13,7 @@ import { hasPermissions } from '@/middlewares/permissions.middleware';
 import { validationMiddleware } from '@/middlewares/validation.middleware';
 import ApiService from '@/services/api.service';
 import { fileUploadOptions } from '@/utils/fileUploadOptions';
+import { unusedFilename } from '@/utils/unused-filename';
 import { apiURL } from '@/utils/util';
 
 const DRAFT_STATUS = 'DRAFT';
@@ -154,6 +155,18 @@ export class SupportStatementController {
     return purpose.id;
   }
 
+  private async attachmentFilenames(municipalityId: string, errandId: string, user: RequestWithUser['user']): Promise<string[]> {
+    const res = await this.apiService.get<ErrandAttachment[]>(
+      {
+        url: `${municipalityId}/${this.namespace}/errands/${errandId}/attachments`,
+        baseURL: apiURL(this.SERVICE),
+        propagateClientError: true,
+      },
+      user,
+    );
+    return (res.data ?? []).flatMap(attachment => attachment.fileName ?? []);
+  }
+
   @Get('/supportstatements/:municipalityId/:id')
   @OpenAPI({ summary: 'Get the statements of a support errand' })
   @UseBefore(authMiddleware)
@@ -251,7 +264,8 @@ export class SupportStatementController {
   /**
    * Stores the file as an attachment of the errand, links it to the statement and marks what it is for.
    * The purpose belongs to the attachment rather than to the link and is written in a second call,
-   * since Support Management takes no purpose while the file is being uploaded.
+   * since Support Management takes no purpose while the file is being uploaded. A filename the errand
+   * already holds is numbered, so the files can be told apart among the attachments.
    */
   @Post('/supportstatements/:municipalityId/:id/:statementId/attachments')
   @HttpCode(201)
@@ -278,10 +292,11 @@ export class SupportStatementController {
     }
 
     const namespacePurposeId = await this.purposeId(municipalityId, data.purpose, req.user);
+    const filename = unusedFilename(file.originalname, await this.attachmentFilenames(municipalityId, id, req.user));
 
     const baseURL = apiURL(this.SERVICE);
     const form = new FormData();
-    form.append('attachment', file.buffer, { filename: file.originalname });
+    form.append('attachment', file.buffer, { filename });
 
     const created = await this.apiService.post<void, FormData>(
       {
