@@ -91,7 +91,7 @@ const ERRAND_ID = 'errand-1';
 const CERTIFICATE_JSON = {
   externalCaseRegistrationNumber: 'ifyllt',
   premises: { address: { street: 'ifyllt', postalCode: '000 01', city: 'ifyllt' }, phoneNumber: 'ifyllt' },
-  servingArea: { description: 'ifyllt' },
+  servingArea: { description: 'ifyllt', drawingReference: 'slutgiltig.pdf' },
   decision: {
     decisionText: 'ifyllt',
     clauses: 'ifyllt',
@@ -674,6 +674,28 @@ test('what only the applicant can complete is said out loud and then left to the
 test('a decision is not concluded while the certificate lacks something, since its parameters then freeze', async () => {
   const withoutValidFrom = { ...CERTIFICATE_JSON, decision: { ...CERTIFICATE_JSON.decision, validFrom: undefined } };
   vi.mocked(getSupportDecisions).mockResolvedValue(aDecision(withoutValidFrom) as never);
+  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
+    process: {
+      processStatus: 'WAITING',
+      currentActivityId: 'decision_phase',
+      awaitingSignals: [{ name: 'decision_completed' }],
+    },
+    startability: 'LIVE_INSTANCE',
+  } as never);
+
+  renderButton();
+
+  const button = await theButton();
+  button.click();
+
+  await waitFor(() => expect(useSupportStore.getState().activeTabKey).toBe('decision'));
+  expect(completeSupportDecision).not.toHaveBeenCalled();
+  expect(sendSupportProcessSignal).not.toHaveBeenCalled();
+});
+
+test('a decision is not concluded before the handler has settled on the drawing the certificate carries', async () => {
+  const withoutTheDrawing = { ...CERTIFICATE_JSON, servingArea: { description: 'ifyllt' } };
+  vi.mocked(getSupportDecisions).mockResolvedValue(aDecision(withoutTheDrawing) as never);
   vi.mocked(getSupportErrandProcessState).mockResolvedValue({
     process: {
       processStatus: 'WAITING',

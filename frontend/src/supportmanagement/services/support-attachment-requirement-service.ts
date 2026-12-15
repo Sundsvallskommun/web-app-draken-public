@@ -21,6 +21,17 @@ export interface AttachmentRequirement {
 
 const ATTACHMENTS_KEYWORD = 'x-attachments';
 
+/** The purpose of the one drawing the handler settles on, which is the one the permit and the asset carry. */
+export const FINAL_DRAWING_PURPOSE = 'FINAL_DRAWING';
+
+/** The attachment purposes of the drawings of the serving area; a schema lists the ones it asks for. */
+export const FLOOR_PLAN_PURPOSES = [
+  'FLOOR_PLAN',
+  'KITCHEN_FLOOR_PLAN',
+  'SALES_PREMISES_DRAWING',
+  'SERVING_AREA_DRAWING',
+];
+
 // Schemas declare $schema: draft 2020-12, which the default AJV8 validator (draft-07) cannot compile.
 const validator = customizeValidator({ AjvClass: Ajv2020 });
 
@@ -87,6 +98,8 @@ interface AttachmentPurposeGroupLabels {
 
 const isSelectable = (purpose: AttachmentPurpose): purpose is SelectablePurpose => !!purpose.id && !purpose.deprecated;
 
+const isDrawing = (purposeName: string | undefined): boolean => FLOOR_PLAN_PURPOSES.includes(purposeName ?? '');
+
 const bySortOrder = (a: SelectablePurpose, b: SelectablePurpose): number => (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
 
 export const attachmentPurposeOptions = (
@@ -97,8 +110,12 @@ export const attachmentPurposeOptions = (
   const selectable = (purposes ?? []).filter(isSelectable);
   const purposeByName = new Map(selectable.map((purpose) => [purpose.name, purpose]));
   const offeredIds = new Set<string>();
+  const requirements = attachmentRequirementsOfSchema(schema);
+  const errandTypeAsksForADrawing = requirements.some((requirement) => isDrawing(requirement.key));
+  const isDrawingOfAnotherErrandType = (purpose: SelectablePurpose): boolean =>
+    errandTypeAsksForADrawing && isDrawing(purpose.name);
 
-  const forErrandType = attachmentRequirementsOfSchema(schema).flatMap((requirement) => {
+  const forErrandType = requirements.flatMap((requirement) => {
     const purpose = purposeByName.get(requirement.key);
     if (!purpose || offeredIds.has(purpose.id)) return [];
 
@@ -107,7 +124,7 @@ export const attachmentPurposeOptions = (
   });
 
   const other = selectable
-    .filter((purpose) => !offeredIds.has(purpose.id))
+    .filter((purpose) => !offeredIds.has(purpose.id) && !isDrawingOfAnotherErrandType(purpose))
     .sort(bySortOrder)
     .map((purpose) => ({
       id: purpose.id,
