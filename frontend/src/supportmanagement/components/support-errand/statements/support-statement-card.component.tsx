@@ -59,6 +59,7 @@ import {
   supportStatementTemplateAsksForADeadline,
   supportStatementTemplateAsksForCompanies,
   supportStatementTemplateNamed,
+  supportStatementTemplateNamesItsCounterparty,
   supportStatementTemplateOfQuestion,
   supportStatementTemplateParameters,
   supportStatementTemplatePersons,
@@ -445,14 +446,20 @@ export const SupportStatementCard: FC<{
     }
   };
 
-  const filenameFor = (person: SupportReferralPerson | undefined) =>
-    person
-      ? t('common:statements.attachment_filename_for', {
-          template: supportStatementTemplateNamed(templateIdentifier)?.name ?? templateIdentifier,
-          person: person.name,
-          errandNumber,
-        })
+  // A template written for one authority names it already, so its name stands in for the authority's.
+  const filenameFor = (person: SupportReferralPerson | undefined) => {
+    const template = supportStatementTemplateNamed(templateIdentifier);
+    if (person) {
+      return t('common:statements.attachment_filename_for', {
+        template: template?.name ?? templateIdentifier,
+        person: person.name,
+        errandNumber,
+      });
+    }
+    return template && supportStatementTemplateNamesItsCounterparty(templateIdentifier)
+      ? t('common:statements.attachment_filename_of_template', { template: template.name, errandNumber })
       : t('common:statements.attachment_filename', { counterparty: form.counterpartyName, errandNumber });
+  };
 
   const generate = async () => {
     if (!statementId || supportStatementUnderlayProblem(form) || templateProblem) return;

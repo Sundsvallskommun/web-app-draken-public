@@ -275,6 +275,7 @@ describe('the JSON of a serving permit', () => {
       servingArea: { seatsIndoor: 60, seatsOutdoor: 30, maxPersons: 90 },
       decision: {
         decisionText: 'Bifall',
+        externalCaseRegistrationNumber: DECISION_CASE_NUMBER,
         decisionDate: TODAY,
         executionDate: ISSUED,
         issuedBy: { name: 'Test Testsson', title: 'handläggare', unit: 'Alkohol- och tobaksenheten' },
@@ -389,6 +390,16 @@ describe('a tobacco permit', () => {
     });
   });
 
+  test('carries the supervision answers of the application, and leaves an unanswered question out', () => {
+    const answered = json('TOBAKSFORSALJNING', {
+      form: { ...form, includesParticularlyDangerousProducts: 'YES', hasSupplierAgreement: 'NO' },
+    });
+
+    expect(answered).toMatchObject({ particularlyDangerousProducts: true, supplierAgreement: false });
+    expect(json('TOBAKSFORSALJNING', { form })).not.toHaveProperty('particularlyDangerousProducts');
+    expect(json('TOBAKSFORSALJNING', { form })).not.toHaveProperty('supplierAgreement');
+  });
+
   test('names the officer with the decision case number, and as the issuing handler', () => {
     expect(parameters.decisionOfficerAndCaseNumber).toBe(`Test Testsson, ${DECISION_CASE_NUMBER}`);
     expect(parameters.issuedByNameAndTitle).toBe('Test Testsson, handläggare');
@@ -482,6 +493,15 @@ describe('what the permit needs of the errand', () => {
 
     expect(saved.externalCaseRegistrationNumber).toBe('2026/42');
     expect(saved).not.toHaveProperty('caseRegistrationNumber');
+  });
+
+  test('the decision states the case number of the errand that decided, and a sanction decision does not', () => {
+    const permit = toDecisionJson('FOLKOLSANMALAN', input({ externalCaseRegistrationNumber: ' 2026/42 ' }), DECISION);
+    const actionErrand = toDecisionJson('ATGARD', input(), { ...DECISION, outcome: 'WARNING', delegation: 'A 4.2' });
+
+    expect(objectAt(permit.decision).externalCaseRegistrationNumber).toBe('2026/42');
+    expect(objectAt(actionErrand.decision)).toMatchObject({ delegation: 'A 4.2' });
+    expect(objectAt(actionErrand.decision)).not.toHaveProperty('externalCaseRegistrationNumber');
   });
 
   test('a decision can be sent without a case number of its own', () => {

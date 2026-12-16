@@ -23,6 +23,7 @@ const PBI_MOTIVATION_PARAMETER = 'PBI_MOTIVATION';
 const PBI_ASSESSMENT_PARAMETER = 'PBI_ASSESSMENT';
 const PBI_ASSESSMENT_COMMENT_PARAMETER = 'PBI_ASSESSMENT_COMMENT';
 const PBI_ENGAGEMENT_PARAMETER = 'PBI_ENGAGEMENT';
+const PBI_ENGAGEMENT_COUNT_PARAMETER = 'PBI_ENGAGEMENTS';
 const PBI_KNOWLEDGE_TEST_COUNT_PARAMETER = 'PBI_KNOWLEDGE_TESTS';
 
 const PBI_KNOWLEDGE_TEST_PARAMETER = 'PBI_KNOWLEDGE_TEST';
@@ -37,6 +38,7 @@ const PBI_PARAMETERS = new Set([
   PBI_ASSESSMENT_PARAMETER,
   PBI_ASSESSMENT_COMMENT_PARAMETER,
   PBI_ENGAGEMENT_PARAMETER,
+  PBI_ENGAGEMENT_COUNT_PARAMETER,
   PBI_KNOWLEDGE_TEST_COUNT_PARAMETER,
   PBI_KNOWLEDGE_TEST_PARAMETER,
   PBI_KNOWLEDGE_TEST_DATE_PARAMETER,
@@ -127,6 +129,14 @@ export const emptyKnowledgeTest = (): PbiKnowledgeTest => ({ type: '', status: '
 const knowledgeTestIsEmpty = (test: PbiKnowledgeTest): boolean =>
   !test.type.trim() && !test.status && !test.testedAt.trim() && !test.comment.trim();
 
+export interface PbiEngagement {
+  organizationNumber: string;
+  name: string;
+  roles: string;
+}
+
+const emptyEngagement = (): PbiEngagement => ({ organizationNumber: '', name: '', roles: '' });
+
 export interface Pbi {
   source?: PbiSourceName;
   role: string;
@@ -134,7 +144,7 @@ export interface Pbi {
   assessment: PbiAssessmentName | '';
   comment: string;
   knowledgeTests: PbiKnowledgeTest[];
-  engagements: string[];
+  engagements: PbiEngagement[];
 }
 
 const valueOf = (stakeholder: Pick<SupportStakeholderFormModel, 'parameters'>, key: string): string | undefined =>
@@ -144,6 +154,52 @@ const valuesOf = (stakeholder: Pick<SupportStakeholderFormModel, 'parameters'>, 
   stakeholder.parameters?.find((parameter) => parameter.key === key)?.values?.filter(Boolean) ?? [];
 
 const KNOWLEDGE_TEST_KEY = /^PBI_KNOWLEDGE_TEST_(\d+)_(TYPE|STATUS|DATE|COMMENT)$/;
+
+const ENGAGEMENT_KEY = /^PBI_ENGAGEMENT_(\d+)_(ORG|NAME|ROLES)$/;
+
+const ENGAGEMENT_FIELDS: Record<string, keyof PbiEngagement> = {
+  ORG: 'organizationNumber',
+  NAME: 'name',
+  ROLES: 'roles',
+};
+
+const engagementKey = (number: number, field: string): string => `PBI_ENGAGEMENT_${number}_${field}`;
+
+const joinedValues = (parameter: Parameter): string => (parameter.values ?? []).filter(Boolean).join(', ');
+
+const writtenEngagements = (
+  stakeholder: Pick<SupportStakeholderFormModel, 'parameters'>
+): Map<number, PbiEngagement> => {
+  const written = new Map<number, PbiEngagement>();
+  for (const parameter of stakeholder.parameters ?? []) {
+    const match = ENGAGEMENT_KEY.exec(parameter.key);
+    if (!match) continue;
+    const number = Number(match[1]);
+    written.set(number, {
+      ...(written.get(number) ?? emptyEngagement()),
+      [ENGAGEMENT_FIELDS[match[2]]]: joinedValues(parameter),
+    });
+  }
+
+  return written;
+};
+
+const legacyEngagements = (stakeholder: Pick<SupportStakeholderFormModel, 'parameters'>): PbiEngagement[] =>
+  valuesOf(stakeholder, PBI_ENGAGEMENT_PARAMETER).map((organizationNumber) => ({
+    ...emptyEngagement(),
+    organizationNumber,
+  }));
+
+const engagementsOf = (stakeholder: Pick<SupportStakeholderFormModel, 'parameters'>): PbiEngagement[] => {
+  const written = writtenEngagements(stakeholder);
+  if (written.size === 0) return legacyEngagements(stakeholder);
+
+  const counted = Number(valueOf(stakeholder, PBI_ENGAGEMENT_COUNT_PARAMETER) ?? 0);
+  const count = Math.max(0, ...written.keys(), Number.isFinite(counted) ? counted : 0);
+  return Array.from({ length: count }, (_, index) => written.get(index + 1)).filter(
+    (engagement): engagement is PbiEngagement => !!engagement?.organizationNumber.trim()
+  );
+};
 
 const KNOWLEDGE_TEST_FIELDS: Record<string, keyof PbiKnowledgeTest> = {
   TYPE: 'type',
@@ -190,7 +246,7 @@ export const pbiOf = (stakeholder: Pick<SupportStakeholderFormModel, 'parameters
   assessment: (valueOf(stakeholder, PBI_ASSESSMENT_PARAMETER) as PbiAssessmentName | undefined) ?? '',
   comment: valueOf(stakeholder, PBI_ASSESSMENT_COMMENT_PARAMETER) ?? '',
   knowledgeTests: knowledgeTestsOf(stakeholder),
-  engagements: valuesOf(stakeholder, PBI_ENGAGEMENT_PARAMETER),
+  engagements: engagementsOf(stakeholder),
 });
 
 /** A stakeholder that exists only because of the marking leaves the errand with it. */
@@ -199,7 +255,10 @@ export const existsOnlyAsPbi = (stakeholder: Pick<SupportStakeholderFormModel, '
 
 const otherParameters = (stakeholder: Pick<SupportStakeholderFormModel, 'parameters'>): Parameter[] =>
   (stakeholder.parameters ?? []).filter(
-    (parameter) => !PBI_PARAMETERS.has(parameter.key) && !KNOWLEDGE_TEST_KEY.test(parameter.key)
+    (parameter) =>
+      !PBI_PARAMETERS.has(parameter.key) &&
+      !KNOWLEDGE_TEST_KEY.test(parameter.key) &&
+      !ENGAGEMENT_KEY.test(parameter.key)
   );
 
 const settledParameter = (key: string, value: string | undefined): Parameter[] =>
@@ -223,6 +282,20 @@ const knowledgeTestParameters = (tests: PbiKnowledgeTest[] | undefined): Paramet
   ];
 };
 
+const engagementParameters = (engagements: PbiEngagement[] | undefined): Parameter[] => {
+  const written = (engagements ?? []).filter((engagement) => engagement.organizationNumber.trim());
+  if (written.length === 0) return [];
+
+  return [
+    { key: PBI_ENGAGEMENT_COUNT_PARAMETER, values: [String(written.length)] },
+    ...written.flatMap((engagement, index) => [
+      { key: engagementKey(index + 1, 'ORG'), values: [engagement.organizationNumber.trim()] },
+      ...writtenParameter(engagementKey(index + 1, 'NAME'), engagement.name),
+      ...writtenParameter(engagementKey(index + 1, 'ROLES'), engagement.roles),
+    ]),
+  ];
+};
+
 const pbiParameters = (pbi: Partial<Pbi>): Parameter[] => [
   { key: PBI_PARAMETER, values: ['true'] },
   ...(pbi.source ? [{ key: PBI_SOURCE_PARAMETER, values: [pbi.source] }] : []),
@@ -231,7 +304,7 @@ const pbiParameters = (pbi: Partial<Pbi>): Parameter[] => [
   ...(pbi.assessment ? [{ key: PBI_ASSESSMENT_PARAMETER, values: [pbi.assessment] }] : []),
   ...writtenParameter(PBI_ASSESSMENT_COMMENT_PARAMETER, pbi.comment),
   ...knowledgeTestParameters(pbi.knowledgeTests),
-  ...(pbi.engagements?.length ? [{ key: PBI_ENGAGEMENT_PARAMETER, values: [...pbi.engagements] }] : []),
+  ...engagementParameters(pbi.engagements),
 ];
 
 /** The same stakeholder, now marked. Any verdict already on them is kept; the source and role are what was given. */
@@ -258,16 +331,13 @@ export const withMotivation = <T extends Pick<SupportStakeholderFormModel, 'para
   parameters: [...otherParameters(stakeholder), ...pbiParameters({ ...pbiOf(stakeholder), motivation })],
 });
 
-/** The same stakeholder with the companies chosen for the underlay written beside the marking. */
+/** The same stakeholder with the companies chosen for the underlay written beside the marking, each with its name and roles. */
 export const withEngagements = <T extends Pick<SupportStakeholderFormModel, 'parameters'>>(
   stakeholder: T,
-  organizationNumbers: string[]
+  engagements: PbiEngagement[]
 ): T => ({
   ...stakeholder,
-  parameters: [
-    ...otherParameters(stakeholder),
-    ...pbiParameters({ ...pbiOf(stakeholder), engagements: organizationNumbers }),
-  ],
+  parameters: [...otherParameters(stakeholder), ...pbiParameters({ ...pbiOf(stakeholder), engagements })],
 });
 
 /** The same stakeholder with a verdict written beside the marking. Source and role are left as they were. */

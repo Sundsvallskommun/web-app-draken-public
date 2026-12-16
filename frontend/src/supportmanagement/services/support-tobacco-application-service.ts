@@ -1,20 +1,13 @@
 import type { SupportAttachment } from './support-attachment-service';
 import { jsonParameterForSchema, schemaNameForErrand } from './support-errand-schema-service';
 import type { SupportErrand } from './support-errand-service';
-import { childText, type FormValue, isRecord, premisesValue, text } from './support-form-value-service';
+import { answeredYesNo, childText, type FormValue, isRecord, premisesValue, text } from './support-form-value-service';
 
 type TobaccoErrand = Pick<SupportErrand, 'labels' | 'classification' | 'jsonParameters'>;
 
 const answersOf = (errand: TobaccoErrand | undefined, namespace: string | undefined): FormValue | undefined => {
   const value = jsonParameterForSchema(errand, schemaNameForErrand(errand, namespace))?.value;
   return isRecord(value) ? value : undefined;
-};
-
-const answeredYesNo = (value: unknown): boolean | undefined => {
-  const answer = text(value);
-  if (answer === 'YES') return true;
-  if (answer === 'NO') return false;
-  return undefined;
 };
 
 export interface SupportTobaccoSalesPoint {

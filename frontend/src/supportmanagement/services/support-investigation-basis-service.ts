@@ -5,8 +5,6 @@ import {
   engagementRoles,
   getCompanyProfileByPartyId,
   getLegalEntityEngagements,
-  getLegalEntityPersonEngagements,
-  type LegalEntityPersonEngagement,
 } from '@common/services/legal-entity-service';
 import { sanitized, sanitizedInline } from '@common/services/sanitizer-service';
 import { renderTemplatePdfPreview } from '@common/services/template-render-service';
@@ -143,11 +141,10 @@ interface InvestigationBasisOfficer {
   roles: string;
 }
 
-interface InvestigationBasisCompanyLink {
+interface InvestigationBasisCompany {
   name: string;
-  /** The number under the name the template reads it by; both spellings are sent while the template settles. */
   orgNumber: string;
-  organizationNumber: string;
+  connection: string;
 }
 
 interface InvestigationBasisStatement {
@@ -199,8 +196,8 @@ export interface InvestigationBasisParameters {
     ownershipHtml: string;
     signatory: string;
     otherOfficers: InvestigationBasisOfficer[];
-    associatedCompanies: InvestigationBasisCompanyLink[];
   };
+  investigatedCompanies: InvestigationBasisCompany[];
   application: {
     receivedAt: string;
     completeAt: string;
@@ -278,8 +275,6 @@ export interface InvestigationBasisInput {
   companyProfile: LegalEntityProfile | undefined;
   /** The people the company data names, which is where a person of influence gets their personal number. */
   companyEngagements: LegalEntityEngagement[];
-  /** Every company read for the people of influence; it names the companies they chose. */
-  personEngagements: LegalEntityPersonEngagement[];
   /** The action points of an action errand, empty for every other errand type. */
   actionPoints: SupportMeasureRow[];
   /** The inspection and the permit an action errand came from, undefined for every other errand type. */
@@ -525,30 +520,43 @@ const otherOfficers = (
       roles: engagementRoles(engagement),
     }));
 
-/**
- * The companies the handler ticked for the people of influence, each named once. The applicant's own
- * company is not one of them: the underlay names the companies the representatives are engaged in
- * besides the one applying.
- */
-const associatedCompanies = (
-  errand: SupportErrand | undefined,
-  personEngagements: LegalEntityPersonEngagement[]
-): InvestigationBasisCompanyLink[] => {
-  const applying = normalizeIdentity(applicantOf(errand)?.organizationNumber);
-  const chosen = stakeholdersOf(errand)
-    .filter(isPbi)
-    .flatMap((stakeholder) => pbiOf(stakeholder).engagements)
-    .filter((organizationNumber) => normalizeIdentity(organizationNumber) !== applying);
+const connectionOf = (person: string, roles: string): string => [person, roles].filter(Boolean).join(', ');
 
-  return Array.from(new Set(chosen)).map((organizationNumber) => {
-    const written = formatOrgNr(organizationNumber, OrgNumberFormat.DASH) || organizationNumber;
-    return {
-      name: personEngagements.find((engagement) => engagement.organizationNumber === organizationNumber)?.name ?? '',
-      orgNumber: written,
-      organizationNumber: written,
-    };
-  });
+interface GatheredCompany {
+  name: string;
+  connections: string[];
+}
+
+const gatherChosenCompanies = (errand: SupportErrand | undefined): Map<string, GatheredCompany> => {
+  const applying = normalizeIdentity(applicantOf(errand)?.organizationNumber);
+  const gathered = new Map<string, GatheredCompany>();
+
+  for (const stakeholder of stakeholdersOf(errand).filter(isPbi)) {
+    const person = stakeholderName(stakeholder);
+    for (const engagement of pbiOf(stakeholder).engagements) {
+      if (normalizeIdentity(engagement.organizationNumber) === applying) continue;
+      const found = gathered.get(engagement.organizationNumber);
+      gathered.set(engagement.organizationNumber, {
+        name: found?.name || engagement.name,
+        connections: [...(found?.connections ?? []), connectionOf(person, engagement.roles)],
+      });
+    }
+  }
+
+  return gathered;
 };
+
+/**
+ * The companies the handler ticked for the people of influence, each named once. Two people who chose the same
+ * company make one row carrying both connections. The applicant's own company is not one of them: the underlay
+ * names the companies the representatives are engaged in besides the one applying.
+ */
+const investigatedCompanies = (errand: SupportErrand | undefined): InvestigationBasisCompany[] =>
+  Array.from(gatherChosenCompanies(errand), ([organizationNumber, company]) => ({
+    name: company.name,
+    orgNumber: formatOrgNr(organizationNumber, OrgNumberFormat.DASH) || organizationNumber,
+    connection: company.connections.filter(Boolean).join('; '),
+  }));
 
 // One line per serving time the form asks for, labelled where it asks for more than one.
 const SERVING_HOURS: [label: string, field: string][] = [
@@ -760,8 +768,8 @@ export const investigationBasisParameters = (input: InvestigationBasisInput): In
       ownershipHtml: texts.ownership ?? '',
       signatory: '',
       otherOfficers: otherOfficers(errand, input.companyEngagements),
-      associatedCompanies: associatedCompanies(errand, input.personEngagements),
     },
+    investigatedCompanies: investigatedCompanies(errand),
     application: {
       receivedAt: asDate(errand?.created),
       completeAt: supportApplicationCompleteAt(errand?.parameters),
@@ -863,28 +871,20 @@ export const collectInvestigationBasisParameters = async (
   const { errand, municipalityId, metadata } = facts;
   const namespace = metadata?.namespace;
   const form = getDecisionBasisForm(errand, namespace);
-  const partyIdsOfInfluence = stakeholdersOf(errand)
-    .filter(isPbi)
-    .map((stakeholder) => stakeholder.externalId)
-    .filter((partyId): partyId is string => !!partyId);
   const companyPartyId = errand?.customer?.[0]?.externalId;
   const isActionErrand = isSupportActionErrand(errand);
   const inspectionErrandId = isActionErrand ? inspectionErrandIdOf(errand) : undefined;
 
-  const [statements, companyProfile, companyEngagements, personEngagements, schema, measures, origin] =
-    await Promise.all([
-      getSupportStatements(errand?.id ?? '', municipalityId).catch(() => []),
-      companyPartyId ? getCompanyProfileByPartyId(companyPartyId).catch(() => undefined) : undefined,
-      companyPartyId ? getLegalEntityEngagements(companyPartyId).catch(() => []) : [],
-      Promise.all(partyIdsOfInfluence.map((partyId) => getLegalEntityPersonEngagements(partyId).catch(() => []))).then(
-        (read) => read.flat()
-      ),
-      form?.schemaId ? getRjsfSchema(municipalityId, form.schemaId).catch(() => null) : null,
-      isActionErrand ? getSupportMeasures(errand?.id ?? '', municipalityId).catch(() => []) : [],
-      inspectionErrandId
-        ? getSupportActionErrandOrigin(municipalityId, inspectionErrandId).catch(() => undefined)
-        : undefined,
-    ]);
+  const [statements, companyProfile, companyEngagements, schema, measures, origin] = await Promise.all([
+    getSupportStatements(errand?.id ?? '', municipalityId).catch(() => []),
+    companyPartyId ? getCompanyProfileByPartyId(companyPartyId).catch(() => undefined) : undefined,
+    companyPartyId ? getLegalEntityEngagements(companyPartyId).catch(() => []) : [],
+    form?.schemaId ? getRjsfSchema(municipalityId, form.schemaId).catch(() => null) : null,
+    isActionErrand ? getSupportMeasures(errand?.id ?? '', municipalityId).catch(() => []) : [],
+    inspectionErrandId
+      ? getSupportActionErrandOrigin(municipalityId, inspectionErrandId).catch(() => undefined)
+      : undefined,
+  ]);
 
   return investigationBasisParameters({
     errand,
@@ -896,7 +896,6 @@ export const collectInvestigationBasisParameters = async (
     attachments: facts.attachments,
     companyProfile,
     companyEngagements,
-    personEngagements,
     actionPoints: supportMeasuresOfType(measures, SupportMeasureType.EXTERNAL).map(supportMeasureRow),
     origin,
     metadata,

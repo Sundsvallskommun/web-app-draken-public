@@ -22,6 +22,7 @@ import {
   type SupportStakeholderFormModel,
 } from './support-errand-service';
 import {
+  answeredYesNo,
   childText,
   type FormValue,
   isRecord,
@@ -320,6 +321,8 @@ const tobaccoOf = ({ form }: DecisionParameterInput): JsonObject =>
     ? {
         salesTypes: form.includesDistanceSelling === 'YES' ? ['DISTANCE_SELLING'] : [],
         salesPeriod: salesPeriodOf(form),
+        particularlyDangerousProducts: answeredYesNo(form.includesParticularlyDangerousProducts),
+        supplierAgreement: answeredYesNo(form.hasSupplierAgreement),
       }
     : {};
 
@@ -355,14 +358,16 @@ const sanctionFieldsOf = (decision: CertificateDecision): JsonObject => ({
 /** The decision as the certificate states it; the decision's root carries the same for Support Management. */
 const decisionOf = (
   permitType: string,
-  { user, executionDate, today }: DecisionParameterInput,
+  { user, executionDate, externalCaseRegistrationNumber, today }: DecisionParameterInput,
   decision: CertificateDecision
 ): JsonObject => ({
   outcome: oneOf(supportDecisionOutcomeNames(permitType))(decision.outcome),
   decisionText: text(decision.decisionText),
   justification: text(decision.justification),
   clauses: clausesOf(permitType, decision.clauses),
-  ...(permitType === ACTION_ERRAND_PERMIT_TYPE ? sanctionFieldsOf(decision) : {}),
+  ...(permitType === ACTION_ERRAND_PERMIT_TYPE
+    ? sanctionFieldsOf(decision)
+    : { externalCaseRegistrationNumber: text(externalCaseRegistrationNumber) }),
   decisionMaker: text(decision.decisionMaker),
   decisionDate: isoDate(today),
   executionDate: isoDate(executionDate),

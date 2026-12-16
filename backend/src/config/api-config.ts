@@ -34,7 +34,7 @@ export const APIS = [
   },
   {
     name: 'supportmanagement',
-    version: '18.4',
+    version: '19.1',
   },
   {
     name: 'supportmanagement-sprint',
