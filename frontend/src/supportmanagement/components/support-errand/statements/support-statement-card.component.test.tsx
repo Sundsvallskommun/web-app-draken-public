@@ -507,6 +507,8 @@ test('an underlay is named after its template', async () => {
   mountCard(true, 'Kronofogden');
   chooseTemplate('referral-enforcement-authority');
 
+  await waitFor(() => expect(checkboxOf('Erica Fritz').disabled).toBe(false));
+
   fireEvent.click(findOf('statement-generate') as HTMLButtonElement);
 
   await waitFor(() => expect(uploadSupportStatementAttachment).toHaveBeenCalled());

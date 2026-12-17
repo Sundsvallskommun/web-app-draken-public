@@ -94,7 +94,8 @@ const SUPPORT_REFERRAL_TEMPLATES: SupportReferralTemplate[] = [
     identifier: 'referral-enforcement-authority',
     name: 'Remiss Kronofogden',
     counterpartyKey: 'ENFORCEMENT_AUTHORITY',
-    persons: SupportReferralPersons.NONE,
+    persons: SupportReferralPersons.LISTED,
+    companies: true,
     additionalText: true,
   },
   {
@@ -471,7 +472,7 @@ const parametersOfTemplate = (facts: SupportStatementTemplateFacts): Record<stri
     };
   }
 
-  return {
+  const referralFields = {
     caseNumber,
     documentDate,
     handlerName: facts.handlerName,
@@ -483,6 +484,12 @@ const parametersOfTemplate = (facts: SupportStatementTemplateFacts): Record<stri
     recipientStreet: counterparty?.street ?? '',
     recipientPostalAddress: counterparty?.postalAddress ?? '',
   };
+
+  if (facts.identifier === 'referral-enforcement-authority') {
+    return { ...referralFields, representatives: listedRepresentatives(facts.people, facts.companies) };
+  }
+
+  return referralFields;
 };
 
 export const supportStatementTemplateProblem = (

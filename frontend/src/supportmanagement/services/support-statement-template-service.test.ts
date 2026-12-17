@@ -305,6 +305,7 @@ test('a person without a personal number cannot be written into a form that need
 test('how many documents a template makes is read off the template', () => {
   expect(supportStatementTemplatePersons('criminal-record-request')).toBe(SupportReferralPersons.ONE_EACH);
   expect(supportStatementTemplatePersons('referral-police')).toBe(SupportReferralPersons.LISTED);
+  expect(supportStatementTemplatePersons('referral-enforcement-authority')).toBe(SupportReferralPersons.LISTED);
   expect(supportStatementTemplatePersons('referral-general')).toBe(SupportReferralPersons.NONE);
 });
 
@@ -496,6 +497,7 @@ test('every parameter the templates require of us is sent, the rest they default
       'recipientStreet',
       'recipientPostalAddress',
       'replyDeadline',
+      'representatives',
       ...PREMISES,
     ],
     'referral-rescue-service': [
@@ -664,14 +666,40 @@ test('a representative the handler ticked no company for is listed without any',
   ]);
 });
 
-test('only the tax agency templates that list the companies ask for them', () => {
+test('the enforcement authority is sent the same representatives as the tax agency, alongside its own address', () => {
+  const sent = supportStatementTemplateParameters({
+    ...facts,
+    identifier: 'referral-enforcement-authority',
+    counterpartyName: 'Kronofogden',
+    errand: errandOf(),
+    people,
+    companies: {
+      [people[0].partyId]: [{ organizationNumber: mockEnv.mockOrganizationNumber.replace('-', ''), name: 'Drivet AB' }],
+    },
+  });
+
+  expect(sent).toMatchObject({
+    recipientName: 'Kronofogden',
+    recipientStreet: 'Box 1050',
+    replyDeadline: '2026-10-22',
+    representatives: [
+      {
+        personalNumber: hyphenatedIdentity(robotNumber),
+        name: 'Erik Exempelsson',
+        companies: [{ name: 'Drivet AB', orgNumber: mockEnv.mockOrganizationNumber }],
+      },
+    ],
+  });
+});
+
+test('only the templates that list the companies ask for them', () => {
   expect(supportStatementTemplateAsksForCompanies('tax-agency-request-serving')).toBe(true);
   expect(supportStatementTemplateAsksForCompanies('tax-agency-request-serving-inspection')).toBe(true);
+  expect(supportStatementTemplateAsksForCompanies('referral-enforcement-authority')).toBe(true);
 
   for (const identifier of [
     'referral-police',
     'criminal-record-request',
-    'referral-enforcement-authority',
     'referral-rescue-service',
     'tax-agency-request-tobacco-company',
     'tax-agency-request-tobacco-pbi',
