@@ -119,7 +119,7 @@ const inheritedParameters = (source: SupportErrand): CParameter[] => {
   );
 };
 
-export const INSPECTION_ORIGIN_KEY = 'inspectionOrigin';
+const INSPECTION_ORIGIN_KEY = 'inspectionOrigin';
 const INSPECTION_ORIGIN_DISPLAY_NAME = 'Ursprung';
 const CUSTOMER_OVERVIEW_ORIGIN = 'CUSTOMER_OVERVIEW';
 
