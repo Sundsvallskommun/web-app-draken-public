@@ -21,17 +21,13 @@ import type {
   RJSFSchema,
   UiSchema,
 } from '@rjsf/utils';
-import { customizeValidator } from '@rjsf/validator-ajv8';
-import Ajv2020 from 'ajv/dist/2020';
 import { ComponentType, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { collectSchemasById } from '../utils/schema-by-id';
 import createJsonErrorTransformer, { type SchemaFormError } from '../utils/schema-form-error-handling';
+import { schemaFormValidator } from '../utils/schema-form-validator';
 import { type SchemaErrorNavigation, SchemaFormErrorSummary } from './schema-form-error-summary.component';
 import { buildUiSchemaFromSchema } from './schema-form-ui-schema';
-
-// Schemas declare $schema: draft 2020-12, which the default AJV8 validator (draft-07) cannot compile.
-const validator = customizeValidator({ AjvClass: Ajv2020 });
 
 const widgets: RegistryWidgetsType = jsonWidgets;
 
@@ -202,7 +198,7 @@ export default function SchemaForm({
     onChange: handleChange,
     onSubmit: handleSubmit,
     onError: handleError,
-    validator,
+    validator: schemaFormValidator,
     fields,
     widgets,
     templates,
