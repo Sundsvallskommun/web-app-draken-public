@@ -103,13 +103,14 @@ describe('a serving permit', () => {
       { fileName: 'plan-1.pdf', purpose: { name: 'FLOOR_PLAN' } },
       { fileName: 'meny.pdf', purpose: { name: 'MENU' } },
       { fileName: 'kok.pdf', purpose: { name: 'KITCHEN_FLOOR_PLAN' } },
+      { fileName: 'slutgiltig.pdf', purpose: { name: 'FINAL_DRAWING' } },
       { fileName: 'utan-syfte.pdf' },
     ],
   });
 
-  test('describes the serving area as the handler wrote it, and names the drawings among the attachments', () => {
+  test('describes the serving area as the handler wrote it, and names the drawing the handler settled on', () => {
     expect(parameters.servingAreaDescription).toBe('Matsalen och uteserveringen');
-    expect(parameters.servingAreaDrawingReference).toBe('plan-1.pdf, kok.pdf');
+    expect(parameters.servingAreaDrawingReference).toBe('slutgiltig.pdf');
   });
 
   test('carries the permit holder from the errand owner', () => {
@@ -435,21 +436,25 @@ describe('what the permit needs of the errand', () => {
 
     expect(missingPermitInputs('SERVERINGSTILLSTAND', PERMANENT, bare, undefined, [])).toEqual({
       fromTheErrand: ['permitHolderStreet', 'permitHolderPostalAddress', 'permitHolderPhone'],
-      fromTheApplication: [
-        'premisesName',
-        'servingAreaSeats',
-        'servingAreaMaxPersons',
-        'servingHours',
-        'servingAreaDrawingReference',
-      ],
+      fromTheApplication: ['premisesName', 'servingAreaSeats', 'servingAreaMaxPersons', 'servingHours'],
     });
   });
 
-  test('a drawing nobody attached', () => {
+  test('the drawing is the handler’s own, so the review does not wait for it but the decision does', () => {
     expect(missingPermitInputs('SERVERINGSTILLSTAND', PERMANENT, errand(), servingForm, [])).toEqual({
       fromTheErrand: [],
-      fromTheApplication: ['servingAreaDrawingReference'],
+      fromTheApplication: [],
     });
+
+    const withoutTheDrawing = toDecisionJson(
+      'SERVERINGSTILLSTAND',
+      input({ form: servingForm, servingAreaDescription: 'Matsalen' }),
+      WITH_CLAUSES
+    );
+
+    expect(missingDecisionInputs('SERVERINGSTILLSTAND', 'APPROVAL', withoutTheDrawing)).toEqual([
+      'servingAreaDrawingReference',
+    ]);
   });
 
   test('the telephone to the premises is the handler’s, so the review does not wait for it', () => {
@@ -463,7 +468,11 @@ describe('what the permit needs of the errand', () => {
   test('the decision is checked on what it saved', () => {
     const complete = toDecisionJson(
       'SERVERINGSTILLSTAND',
-      input({ form: servingForm, servingAreaDescription: 'Matsalen' }),
+      input({
+        form: servingForm,
+        servingAreaDescription: 'Matsalen',
+        attachments: [{ fileName: 'slutgiltig.pdf', purpose: { name: 'FINAL_DRAWING' } }],
+      }),
       WITH_CLAUSES
     );
 
@@ -477,6 +486,7 @@ describe('what the permit needs of the errand', () => {
       'premisesPostalAddress',
       'premisesPhone',
       'servingAreaDescription',
+      'servingAreaDrawingReference',
       'decisionClauses',
     ]);
     expect(
@@ -485,7 +495,7 @@ describe('what the permit needs of the errand', () => {
         'APPROVAL',
         toDecisionJson('SERVERINGSTILLSTAND', input({ form: servingForm }), { ...WITH_CLAUSES, validFrom: '' })
       )
-    ).toEqual(['validFrom', 'servingAreaDescription']);
+    ).toEqual(['validFrom', 'servingAreaDescription', 'servingAreaDrawingReference']);
   });
 
   test('the decision case number is saved as the external one, and caseRegistrationNumber is ignored', () => {

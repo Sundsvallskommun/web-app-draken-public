@@ -91,7 +91,7 @@ const ERRAND_ID = 'errand-1';
 const CERTIFICATE_JSON = {
   externalCaseRegistrationNumber: 'ifyllt',
   premises: { address: { street: 'ifyllt', postalCode: '000 01', city: 'ifyllt' }, phoneNumber: 'ifyllt' },
-  servingArea: { description: 'ifyllt' },
+  servingArea: { description: 'ifyllt', drawingReference: 'slutgiltig.pdf' },
   decision: {
     decisionText: 'ifyllt',
     clauses: 'ifyllt',
@@ -146,6 +146,39 @@ const theButton = (key = 'start_follow_up') =>
     return found as HTMLButtonElement;
   });
 
+const atTheDecisionGate = (awaitingSignals = ['decision_completed', 'process_cancelled']) =>
+  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
+    process: {
+      processStatus: 'WAITING',
+      currentActivityId: 'decision_phase',
+      awaitingSignals: awaitingSignals.map((name) => ({ name })),
+    },
+    startability: 'LIVE_INSTANCE',
+  } as never);
+
+const clickTheStepButton = async () => {
+  renderButton();
+
+  const button = await theButton();
+  button.click();
+};
+
+const expectTheDecisionToBeConcluded = async () => {
+  await waitFor(() => expect(completeSupportDecision).toHaveBeenCalled());
+  await waitFor(() => expect(sendSupportProcessSignal).toHaveBeenCalledWith(ERRAND_ID, '2281', 'decision_completed'));
+};
+
+const expectTheDecisionToBeHeldBack = async (savedJson: object) => {
+  vi.mocked(getSupportDecisions).mockResolvedValue(aDecision(savedJson) as never);
+  atTheDecisionGate(['decision_completed']);
+
+  await clickTheStepButton();
+
+  await waitFor(() => expect(useSupportStore.getState().activeTabKey).toBe('decision'));
+  expect(completeSupportDecision).not.toHaveBeenCalled();
+  expect(sendSupportProcessSignal).not.toHaveBeenCalled();
+};
+
 beforeEach(() => {
   useConfigStore.setState({ municipalityId: '2281' });
   useUserStore.setState({
@@ -186,22 +219,11 @@ afterEach(() => {
 });
 
 test('the gate is taken from the process as it stands, not from the errand the decision tab left behind', async () => {
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'decision_completed' }, { name: 'process_cancelled' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  atTheDecisionGate();
 
-  renderButton();
+  await clickTheStepButton();
 
-  const button = await theButton();
-  button.click();
-
-  await waitFor(() => expect(completeSupportDecision).toHaveBeenCalled());
-  await waitFor(() => expect(sendSupportProcessSignal).toHaveBeenCalledWith(ERRAND_ID, '2281', 'decision_completed'));
+  await expectTheDecisionToBeConcluded();
 });
 
 test('the JSON of the draft decision is rewritten from the errand as it stands before it is concluded', async () => {
@@ -209,19 +231,9 @@ test('the JSON of the draft decision is rewritten from the errand as it stands b
   const writer = vi.fn(async () => order.push('json'));
   vi.mocked(completeSupportDecision).mockImplementation(async () => order.push('complete') as never);
   useSupportStore.setState({ decisionJsonWriter: writer });
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'decision_completed' }, { name: 'process_cancelled' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  atTheDecisionGate();
 
-  renderButton();
-
-  const button = await theButton();
-  button.click();
+  await clickTheStepButton();
 
   await waitFor(() => expect(completeSupportDecision).toHaveBeenCalled());
   expect(writer).toHaveBeenCalledWith('decision-1');
@@ -234,22 +246,11 @@ test('the decision is read again for the gate, so one saved after the list was r
   vi.mocked(getSupportDecisions)
     .mockResolvedValueOnce(aDecision(withoutValidFrom) as never)
     .mockResolvedValue(aDecision() as never);
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'decision_completed' }, { name: 'process_cancelled' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  atTheDecisionGate();
 
-  renderButton();
+  await clickTheStepButton();
 
-  const button = await theButton();
-  button.click();
-
-  await waitFor(() => expect(completeSupportDecision).toHaveBeenCalled());
-  await waitFor(() => expect(sendSupportProcessSignal).toHaveBeenCalledWith(ERRAND_ID, '2281', 'decision_completed'));
+  await expectTheDecisionToBeConcluded();
 });
 
 const INSPECTION_DECISION_GATES = ['action_errand_requested', 'inspection_approved', 'process_cancelled'];
@@ -505,14 +506,7 @@ test('a phase whose gate the process no longer offers says so instead of saying 
 });
 
 test('concluding the decision is the step, so the decision phase offering no gate is not a failure', async () => {
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'process_cancelled' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  atTheDecisionGate(['process_cancelled']);
 
   renderButton();
 
@@ -556,14 +550,7 @@ test('a signal sent for another errand leaves this button alone', async () => {
 });
 
 test('concluding the decision starts the watching, since the model has no signal to send', async () => {
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'process_cancelled' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  atTheDecisionGate(['process_cancelled']);
 
   renderButton();
 
@@ -672,25 +659,14 @@ test('what only the applicant can complete is said out loud and then left to the
 });
 
 test('a decision is not concluded while the certificate lacks something, since its parameters then freeze', async () => {
-  const withoutValidFrom = { ...CERTIFICATE_JSON, decision: { ...CERTIFICATE_JSON.decision, validFrom: undefined } };
-  vi.mocked(getSupportDecisions).mockResolvedValue(aDecision(withoutValidFrom) as never);
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'decision_completed' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  await expectTheDecisionToBeHeldBack({
+    ...CERTIFICATE_JSON,
+    decision: { ...CERTIFICATE_JSON.decision, validFrom: undefined },
+  });
+});
 
-  renderButton();
-
-  const button = await theButton();
-  button.click();
-
-  await waitFor(() => expect(useSupportStore.getState().activeTabKey).toBe('decision'));
-  expect(completeSupportDecision).not.toHaveBeenCalled();
-  expect(sendSupportProcessSignal).not.toHaveBeenCalled();
+test('a decision is not concluded before the handler has settled on the drawing the certificate carries', async () => {
+  await expectTheDecisionToBeHeldBack({ ...CERTIFICATE_JSON, servingArea: { description: 'ifyllt' } });
 });
 
 test('a process that failed is not offered a restart from the errand page', async () => {
@@ -902,14 +878,7 @@ test('the decision document is filed before the decision is concluded, so a lett
   const filer = vi.fn(async () => order.push('file'));
   vi.mocked(completeSupportDecision).mockImplementation(async () => order.push('complete') as never);
   useSupportStore.setState({ decisionDocumentFiler: filer });
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'decision_completed' }, { name: 'process_cancelled' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  atTheDecisionGate();
 
   renderButton();
   (await theButton()).click();
@@ -926,14 +895,7 @@ test('a decision document that cannot be rendered leaves the decision a draft an
       throw new Error('the template could not be rendered');
     }),
   });
-  vi.mocked(getSupportErrandProcessState).mockResolvedValue({
-    process: {
-      processStatus: 'WAITING',
-      currentActivityId: 'decision_phase',
-      awaitingSignals: [{ name: 'decision_completed' }, { name: 'process_cancelled' }],
-    },
-    startability: 'LIVE_INSTANCE',
-  } as never);
+  atTheDecisionGate();
 
   renderButton();
   (await theButton()).click();

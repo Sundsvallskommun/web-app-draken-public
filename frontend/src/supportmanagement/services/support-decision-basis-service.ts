@@ -60,14 +60,6 @@ export type BasisSectionId =
   | 'financing'
   | 'premises';
 
-/** The attachment purposes of the drawings of the serving area; a schema lists the ones it asks for. */
-export const FLOOR_PLAN_PURPOSES = [
-  'FLOOR_PLAN',
-  'KITCHEN_FLOOR_PLAN',
-  'SALES_PREMISES_DRAWING',
-  'SERVING_AREA_DRAWING',
-];
-
 export interface BasisSection {
   id: BasisSectionId;
   rows: BasisRow[];
