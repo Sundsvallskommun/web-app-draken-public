@@ -718,18 +718,16 @@ export const MessageComposer: FC<{
               </FormControl>
             </>
           ) : contactMeans === 'sms' ? (
-            <>
-              <FormControl id="phoneNumbers" className="w-full mb-16">
-                <CommonNestedPhoneArrayV2
-                  disabled={errand ? isMessagesLocked(errand) : false}
-                  data-cy="newPhoneNumber"
-                  required
-                  error={!!formState.errors.phoneNumbers}
-                  key={`nested-phone-array`}
-                  {...{ control, register, errors, watch, setValue, trigger }}
-                />
-              </FormControl>
-            </>
+            <FormControl id="phoneNumbers" className="w-full mb-16">
+              <CommonNestedPhoneArrayV2
+                disabled={errand ? isMessagesLocked(errand) : false}
+                data-cy="newPhoneNumber"
+                required
+                error={!!formState.errors.phoneNumbers}
+                key={`nested-phone-array`}
+                {...{ control, register, errors, watch, setValue, trigger }}
+              />
+            </FormControl>
           ) : null}
 
           {contactMeans === 'email' ||
