@@ -3,6 +3,7 @@ import type { InspectionProtocolTemplate } from '../types';
 /** Tillsynsprotokoll inre tillsyn: a desk inspection of the permit holder, the checks made as the control points. */
 export const INTERNAL_INSPECTION_TEMPLATE: InspectionProtocolTemplate = {
   key: 'internal_inspection',
+  errandType: 'INTERNAL_INSPECTION',
   label: 'Inre tillsyn',
   identifier: 'aot-internal-inspection-protocol',
   schema: { name: 'aot_internal_inspection_protocol' },

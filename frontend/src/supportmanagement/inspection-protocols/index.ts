@@ -18,3 +18,8 @@ export const INSPECTION_PROTOCOL_TEMPLATES: InspectionProtocolTemplate[] = [
 
 export const inspectionProtocolTemplate = (key: string | undefined): InspectionProtocolTemplate | undefined =>
   INSPECTION_PROTOCOL_TEMPLATES.find((template) => template.key === key);
+
+export const inspectionProtocolTemplateOfErrandType = (
+  errandType: string | undefined
+): InspectionProtocolTemplate | undefined =>
+  INSPECTION_PROTOCOL_TEMPLATES.find((template) => template.errandType === errandType);

@@ -12,7 +12,12 @@ import {
   useSnackbar,
 } from '@sk-web-gui/react';
 import { useConfigStore, useSupportStore, useUserStore } from '@stores/index';
-import { INSPECTION_PROTOCOL_TEMPLATES, inspectionProtocolTemplate } from '@supportmanagement/inspection-protocols';
+import {
+  INSPECTION_PROTOCOL_TEMPLATES,
+  type InspectionProtocolTemplate,
+  inspectionProtocolTemplate,
+  inspectionProtocolTemplateOfErrandType,
+} from '@supportmanagement/inspection-protocols';
 import {
   getSupportAttachment,
   getSupportAttachments,
@@ -20,6 +25,7 @@ import {
 } from '@supportmanagement/services/support-attachment-service';
 import {
   documentMunicipalityOf,
+  getLabelType,
   isSupportErrandLocked,
   type SupportErrand,
 } from '@supportmanagement/services/support-errand-service';
@@ -88,7 +94,7 @@ interface Draft {
   observations: SupportMeasureRow[];
 }
 
-type Errand = Pick<SupportErrand, 'customer'> | undefined;
+type Errand = Pick<SupportErrand, 'customer' | 'labels'> | undefined;
 type Handler = Pick<User, 'name'> | undefined;
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -116,6 +122,24 @@ const draftOf = (saved: Saved, errand: Errand, user: Handler): Draft => {
 
 const baselineOf = (data: Saved): Draft =>
   draftOf(data, useSupportStore.getState().supportErrand, useUserStore.getState().user);
+
+const lockedTemplateOf = (saved: Saved, errand: Errand): InspectionProtocolTemplate | undefined => {
+  const ofErrandType = inspectionProtocolTemplateOfErrandType(errand && getLabelType(errand)?.resourceName);
+  const savedType = saved.investigation?.type;
+  const another = !!savedType && savedType !== ofErrandType?.key;
+  return another ? undefined : ofErrandType;
+};
+
+const seededDraft = (baseline: Draft, saved: Saved, errand: Errand, user: Handler, readOnly: boolean): Draft => {
+  const locked = baseline.templateKey || readOnly ? undefined : lockedTemplateOf(saved, errand);
+  if (!locked) return baseline;
+  return {
+    ...baseline,
+    templateKey: locked.key,
+    values: inspectionProtocolValuesOf(locked, errand, user),
+    controlPoints: locked.controlPoints.map(emptySupportMeasureRow),
+  };
+};
 
 const load = (errandId: string, municipalityId: string): Promise<Saved> =>
   Promise.all([getSupportMeasures(errandId, municipalityId), getSupportInvestigation(errandId, municipalityId)]).then(
@@ -149,6 +173,10 @@ export const InspectionProtocol: FC<{
 
   const errandId = supportErrand?.id;
   const readOnly = !canEdit || !writable || !supportErrand || isSupportErrandLocked(supportErrand);
+  const readOnlyLatest = useRef(readOnly);
+  useEffect(() => {
+    readOnlyLatest.current = readOnly;
+  }, [readOnly]);
 
   const [saved, setSaved] = useState<{ data: Saved; baseline: Draft }>();
   const [draft, setDraft] = useState<Draft>();
@@ -164,7 +192,15 @@ export const InspectionProtocol: FC<{
   const receive = (data: Saved) => {
     const baseline = baselineOf(data);
     setSaved({ data, baseline });
-    setDraft(baseline);
+    setDraft(
+      seededDraft(
+        baseline,
+        data,
+        useSupportStore.getState().supportErrand,
+        useUserStore.getState().user,
+        readOnlyLatest.current
+      )
+    );
   };
 
   /** Measures as saved on the server */
@@ -202,6 +238,7 @@ export const InspectionProtocol: FC<{
   }, [errandId, municipalityId]);
 
   const template = inspectionProtocolTemplate(draft?.templateKey);
+  const lockedTemplate = saved && lockedTemplateOf(saved.data, supportErrand);
   const rows = draft?.controlPoints ?? [];
   const edited = !!draft && !!saved && !same(draft, saved.baseline);
   const assessed = rows.filter((row) => row.result).length;
@@ -442,19 +479,25 @@ export const InspectionProtocol: FC<{
         <div className="flex flex-col gap-16">
           <FormControl id="protocol-template" className="w-full max-w-[32rem]">
             <FormLabel>{t('common:inspection_protocol.template')}</FormLabel>
-            <Select
-              value={draft.templateKey ?? ''}
-              onChange={(event) => void changeTemplate(event.target.value)}
-              disabled={readOnly}
-              data-cy="protocol-template"
-            >
-              <Select.Option value="">{t('common:inspection_protocol.template_placeholder')}</Select.Option>
-              {INSPECTION_PROTOCOL_TEMPLATES.map((candidate) => (
-                <Select.Option key={candidate.key} value={candidate.key}>
-                  {candidate.label}
-                </Select.Option>
-              ))}
-            </Select>
+            {lockedTemplate ? (
+              <p className="m-0" data-cy="protocol-template-locked">
+                {lockedTemplate.label}
+              </p>
+            ) : (
+              <Select
+                value={draft.templateKey ?? ''}
+                onChange={(event) => void changeTemplate(event.target.value)}
+                disabled={readOnly}
+                data-cy="protocol-template"
+              >
+                <Select.Option value="">{t('common:inspection_protocol.template_placeholder')}</Select.Option>
+                {INSPECTION_PROTOCOL_TEMPLATES.map((candidate) => (
+                  <Select.Option key={candidate.key} value={candidate.key}>
+                    {candidate.label}
+                  </Select.Option>
+                ))}
+              </Select>
+            )}
           </FormControl>
           {template ? (
             <InspectionProtocolFields
