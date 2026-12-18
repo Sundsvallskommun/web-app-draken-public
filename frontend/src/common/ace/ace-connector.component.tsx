@@ -9,46 +9,72 @@ import { useEffect, useRef } from 'react';
 
 import { AceConfig, getAceConfig } from './ace-config';
 import { markContactHandled } from './ace-handled-contacts';
-import { AceJSApi } from './ace-jsapi.types';
+import { AceJSApi, AceScreenPopMessage } from './ace-jsapi.types';
 import { installAceMock } from './ace-mock';
-import {
-  PENDING_CALLER_TTL_MS,
-  removeExpiredPendingCallers,
-  removePendingCaller,
-  storePendingCaller,
-} from './ace-pending-caller';
-import { AceCaller, loggableScreenPop, parseScreenPop } from './ace-screen-pop';
+import { ACE_CALLER_PARAM, createPendingCallers, removeStoredCallers } from './ace-pending-caller';
+import { AceCaller, parseScreenPop } from './ace-screen-pop';
 import { AceStatus, useAceStore } from './ace-store';
+import { AceWorkItem, AceWorkItemProblem, parseWorkItem } from './ace-work-item';
 
 const LOCK_NAME = 'draken-ace-jsapi';
 const CHANNEL_NAME = 'draken-ace-status';
 
+/** What made the leading tab open an errand: a call (new errand) or a work item (existing errand). */
+type ErrandSource = 'call' | 'work-item';
+
 type ChannelMessage =
   | { type: 'status'; status: AceStatus }
   | { type: 'status-request' }
-  | { type: 'errand-opened-in-leader'; errandNumber: string };
+  | { type: 'errand-opened-in-leader'; errandNumber: string; source: ErrandSource }
+  | { type: 'work-item-failed'; problem: AceWorkItemProblem };
+
+/** How long a work item counts as opened, so that ACE repeating the pop opens no second tab. */
+const HANDLED_WORK_ITEM_TTL_MS = 60 * 1000;
 
 let jsApiPromise: Promise<AceJSApi> | null = null;
 
 /**
  * Logs an event from ACE in every environment, so the integration can be followed in the browser
- * console. The payload is built inside the guard: logging must never stop an event from being handled.
+ * console. Only what happened is logged, never the event's data. Logging must never stop an event
+ * from being handled.
  */
-const logAceEvent = (text: string, payload?: () => unknown) => {
+const logAceEvent = (text: string) => {
   try {
-    if (payload) {
-      console.info(`[ACE] ${text}`, payload());
-    } else {
-      console.info(`[ACE] ${text}`);
-    }
+    console.info(`[ACE] ${text}`);
   } catch {
     // Ignore: the event is handled anyway.
   }
 };
 
-const screenPopOutcome = (caller: AceCaller | null, isNewContact: boolean): string => {
+/** The names of the event's contact data keys, never their values, so the log shows what ACE sent. */
+const contactDataKeys = (message: AceScreenPopMessage | undefined): string =>
+  Object.keys(message?.contact?.contactData ?? {}).join(', ') || 'inga';
+
+/**
+ * Which events this version of ACE's JS API offers, e.g. whether work items have one of their own.
+ * Telia's bundle is not ours: whatever it is, listing it must never throw.
+ */
+const describeJsApiEvents = (jsApi: AceJSApi): string => {
+  try {
+    const events: string[] = [];
+    for (const key in jsApi) {
+      if (/^on[A-Z]/.test(key)) {
+        events.push(key);
+      }
+    }
+    return events.sort().join(', ') || 'inga hittades';
+  } catch {
+    return 'kunde inte listas';
+  }
+};
+
+const screenPopOutcome = (
+  message: AceScreenPopMessage | undefined,
+  caller: AceCaller | null,
+  isNewContact: boolean
+): string => {
   if (!caller) {
-    return 'ignorerad';
+    return `ignorerad (nycklar: ${contactDataKeys(message)})`;
   }
   if (!isNewContact) {
     return 'ignorerad, kontakten har redan ett ärende';
@@ -82,9 +108,28 @@ const trackConnection = (jsApi: AceJSApi): AceJSApi => {
   return jsApi;
 };
 
-const popupsBlockedMessage = (errandNumber: string) =>
-  `Ärende ${errandNumber} har skapats för det inkommande samtalet och öppnats i en annan Draken-flik. ` +
+const workItemOutcome = (workItem: AceWorkItem, isNewContact: boolean): string => {
+  if (!isNewContact) {
+    return 'ignorerad, ärendet har redan öppnats';
+  }
+  if ('problem' in workItem) {
+    // The keys, never their values, show where ACE put the link.
+    const keys = workItem.contactDataKeys.join(', ') || 'inga';
+    return `${workItem.problem === 'missing-url' ? 'länk saknas' : 'ogiltig länk'} (nycklar: ${keys})`;
+  }
+  return 'öppnar ärendet från länken';
+};
+
+const popupsBlockedMessage = (errandNumber: string, source: ErrandSource) =>
+  (source === 'call'
+    ? `Ärende ${errandNumber} har skapats för det inkommande samtalet och öppnats i en annan Draken-flik. `
+    : `Ärende ${errandNumber} från ACE har öppnats i en annan Draken-flik. `) +
   'Tillåt popup-fönster för Draken så öppnas ärenden i en ny flik.';
+
+const workItemFailedMessage = (problem: AceWorkItemProblem) =>
+  `Ärendet du öppnade i ACE kunde inte öppnas i Draken eftersom ${
+    problem === 'missing-url' ? 'länken till ärendet saknas' : 'länken till ärendet är ogiltig'
+  }. Sök fram ärendet i översikten.`;
 
 /** Loads the JS API once per tab. The external bundle opens ACE's connector popup when it loads. */
 const loadJsApi = (config: AceConfig): Promise<AceJSApi> => {
@@ -143,12 +188,12 @@ export const AceConnector: React.FC = () => {
   const enabled = !!config && appConfig.isSupportManagement && !!username;
 
   useEffect(() => {
+    removeStoredCallers();
     if (!enabled || !config) {
       setStatus('disabled');
       return;
     }
 
-    removeExpiredPendingCallers();
     setStatus('connecting');
     if (config.mode === 'mock' && process.env.NODE_ENV === 'development') {
       // Every tab gets drakenAceMock in its console; the mock forwards events to the leading tab.
@@ -160,13 +205,21 @@ export const AceConnector: React.FC = () => {
     const removeListeners: (() => void)[] = [];
     // In-memory fallback for when storage is unavailable; markContactHandled covers reloads and other tabs.
     const handledContactIds = new Set<string>();
-    const pendingCallerCleanups: ReturnType<typeof setTimeout>[] = [];
+    const pendingCallers = createPendingCallers();
     const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
 
     const updateStatus = (status: AceStatus) => {
       setStatus(status);
       channel?.postMessage({ type: 'status', status } satisfies ChannelMessage);
     };
+
+    const showWorkItemFailed = (problem: AceWorkItemProblem) =>
+      latest.current.toastMessage({
+        position: 'bottom',
+        closeable: true,
+        message: workItemFailedMessage(problem),
+        status: 'error',
+      });
 
     if (channel) {
       channel.onmessage = (event: MessageEvent<ChannelMessage>) => {
@@ -178,16 +231,60 @@ export const AceConnector: React.FC = () => {
           latest.current.toastMessage({
             position: 'bottom',
             closeable: true,
-            message: popupsBlockedMessage(event.data.errandNumber),
+            message: popupsBlockedMessage(event.data.errandNumber, event.data.source ?? 'call'),
             status: 'info',
           });
+        } else if (!isLeader && event.data?.type === 'work-item-failed') {
+          showWorkItemFailed(event.data.problem);
         }
       };
       channel.postMessage({ type: 'status-request' } satisfies ChannelMessage);
     }
 
+    /**
+     * Opens the errand in a new Draken tab, or in this tab when popups are blocked. Returns false when
+     * it was not opened at all, because the case worker chose to stay on a page with unsaved changes.
+     */
+    const openErrandTab = async (errandNumber: string, errandPath: string, source: ErrandSource): Promise<boolean> => {
+      const { router } = latest.current;
+      // ACE's own JS API popup already requires popups to be allowed for Draken, so this normally
+      // opens a new tab even though it does not follow a click.
+      const newTab = window.open(appURL(errandPath), '_blank');
+      if (newTab) {
+        newTab.opener = null;
+        return true;
+      }
+      // Popups blocked: open the errand in this tab instead and tell the other tabs, since this
+      // tab (the one holding the lock) need not be the one the case worker is looking at.
+      channel?.postMessage({ type: 'errand-opened-in-leader', errandNumber, source } satisfies ChannelMessage);
+      // WarnIfUnsavedChanges patches router.push to reject when the case worker chooses to stay
+      // on a page with unsaved changes.
+      try {
+        await router.push(errandPath);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const openWorkItem = async (workItem: AceWorkItem) => {
+      if ('problem' in workItem) {
+        channel?.postMessage({ type: 'work-item-failed', problem: workItem.problem } satisfies ChannelMessage);
+        showWorkItemFailed(workItem.problem);
+        return;
+      }
+      if (!(await openErrandTab(workItem.errandNumber, workItem.path, 'work-item'))) {
+        latest.current.toastMessage({
+          position: 'bottom',
+          closeable: true,
+          message: `Ärende ${workItem.errandNumber} från ACE öppnades inte. Öppna det från översikten.`,
+          status: 'info',
+        });
+      }
+    };
+
     const openErrandForCaller = async (caller: AceCaller) => {
-      const { municipalityId, router, toastMessage } = latest.current;
+      const { municipalityId, toastMessage } = latest.current;
       try {
         // Loaded on demand: importing the errand services statically from the app root changes the
         // module evaluation order and trips the existing file-upload <-> casedata-attachment-service cycle.
@@ -198,26 +295,11 @@ export const AceConnector: React.FC = () => {
           throw new Error('No errand number for new errand');
         }
         if (caller.personNumber || caller.phoneNumber) {
-          storePendingCaller(errandNumber, { personNumber: caller.personNumber, phoneNumber: caller.phoneNumber });
-          // Hand-overs nobody picks up (the new tab was closed at once) are removed when they expire.
-          pendingCallerCleanups.push(setTimeout(() => removeExpiredPendingCallers(), PENDING_CALLER_TTL_MS + 1000));
+          pendingCallers.add(errandNumber, { personNumber: caller.personNumber, phoneNumber: caller.phoneNumber });
         }
-        // ACE's own JS API popup already requires popups to be allowed for Draken, so this normally
-        // opens a new tab even though it does not follow a click.
-        const newTab = window.open(appURL(`/arende/${errandNumber}`), '_blank');
-        if (newTab) {
-          newTab.opener = null;
-          return;
-        }
-        // Popups blocked: open the errand in this tab instead and tell the other tabs, since this
-        // tab (the one holding the lock) need not be the one the case worker is looking at.
-        channel?.postMessage({ type: 'errand-opened-in-leader', errandNumber } satisfies ChannelMessage);
-        // WarnIfUnsavedChanges patches router.push to reject when the case worker chooses to stay
-        // on a page with unsaved changes.
-        try {
-          await router.push(`/arende/${errandNumber}`);
-        } catch {
-          removePendingCaller(errandNumber);
+        const errandPath = `/arende/${errandNumber}?${ACE_CALLER_PARAM}=1`;
+        if (!(await openErrandTab(errandNumber, errandPath, 'call'))) {
+          pendingCallers.remove(errandNumber);
           toastMessage({
             position: 'bottom',
             closeable: true,
@@ -264,25 +346,41 @@ export const AceConnector: React.FC = () => {
         jsApi.onConnected(connected('onConnected')),
         jsApi.onLoggedIn(connected('onLoggedIn')),
         jsApi.onDisconnected(disconnected('onDisconnected')),
-        jsApi.onLoggedOut((reason) => {
-          logAceEvent('onLoggedOut', () => ({ reason }));
-          updateStatus('disconnected');
-        }),
+        jsApi.onLoggedOut(disconnected('onLoggedOut')),
         jsApi.onServerConnectionDown(disconnected('onServerConnectionDown')),
         jsApi.onOperationFailed((failure) =>
-          logAceEvent('onOperationFailed', () => ({
-            function: failure?.function,
-            reason: failure?.reason,
-            severity: failure?.severity,
-            errorId: failure?.errorId,
-          }))
+          logAceEvent(`onOperationFailed: ${failure?.function ?? 'okänd funktion'} (fel ${failure?.errorId ?? '?'})`)
         ),
         jsApi.onScreenPop((message) => {
           const caller = parseScreenPop(message);
+          const workItem = caller ? null : parseWorkItem(message, appURL());
+          if (workItem) {
+            // ACE may repeat the pop; open the errand once. Opening the work item again later opens it again.
+            // No in-memory fallback here: it would keep the work item from opening again for the whole session.
+            const isNewWorkItem = markContactHandled(
+              `work-item:${workItem.contactId}`,
+              undefined,
+              undefined,
+              HANDLED_WORK_ITEM_TTL_MS
+            );
+            logAceEvent(
+              `onScreenPop ${message?.popEvent ?? '?'} (${
+                message?.contact?.currentContactsType ?? '?'
+              }): ${workItemOutcome(workItem, isNewWorkItem)}`
+            );
+            if (isNewWorkItem) {
+              void openWorkItem(workItem);
+            }
+            return;
+          }
           // ACE may repeat the pop for the same contact; handle each contact once.
           const isNewContact =
             !!caller && !handledContactIds.has(caller.contactId) && markContactHandled(caller.contactId);
-          logAceEvent(`onScreenPop: ${screenPopOutcome(caller, isNewContact)}`, () => loggableScreenPop(message));
+          logAceEvent(
+            `onScreenPop ${message?.popEvent ?? '?'} (${
+              message?.contact?.currentContactsType ?? '?'
+            }): ${screenPopOutcome(message, caller, isNewContact)}`
+          );
           if (!caller || !isNewContact) {
             return;
           }
@@ -293,6 +391,8 @@ export const AceConnector: React.FC = () => {
       if (jsApi.onPopupDisconnected) {
         removeListeners.push(jsApi.onPopupDisconnected(disconnected('onPopupDisconnected')));
       }
+      // Only once every listener is registered: the diagnostics must never keep ACE from connecting.
+      logAceEvent(`JS API-händelser: ${describeJsApiEvents(jsApi)}`);
       if (config.mode === 'mock') {
         // The development mock plays ACE Interact logging in, now that this tab listens.
         window.drakenAceMock?.connect();
@@ -328,7 +428,7 @@ export const AceConnector: React.FC = () => {
     return () => {
       disposed = true;
       removeListeners.forEach((remove) => remove());
-      pendingCallerCleanups.forEach(clearTimeout);
+      pendingCallers.close();
       releaseLock();
       channel?.close();
     };

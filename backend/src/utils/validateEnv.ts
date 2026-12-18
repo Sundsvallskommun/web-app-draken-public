@@ -1,5 +1,6 @@
 import {
   ADMIN_GROUP,
+  AOT_MUNICIPALITY_IDS,
   API_BASE_URL,
   APPLICATION,
   AUTHORIZED_GROUPS,
@@ -33,7 +34,7 @@ import {
   SUPPORTMANAGEMENT_SENDER_SMS,
 } from '@config';
 
-import { isContactSundsvall, isKC, isMEX, isPT } from '@/services/application.service';
+import { isAOT, isContactSundsvall, isKC, isMEX, isPT } from '@/services/application.service';
 import { logger } from '@/utils/logger';
 
 type EnvType = 'str' | 'port' | 'url';
@@ -156,6 +157,13 @@ const validateEnv = () => {
         'Kontakt Sundsvall users will not be granted the canViewOtherNamespaces permission. Check the environment configuration.',
     );
   }
+  if (isAOT() && !AOT_MUNICIPALITY_IDS) {
+    logger.warn(
+      'APPLICATION is "AOT" but AOT_MUNICIPALITY_IDS names no municipality. Documents of an errand in another ' +
+        'municipality than MUNICIPALITY_ID will be refused rather than rendered. Check the environment configuration.',
+    );
+  }
+
   validateSecretStrength();
 };
 

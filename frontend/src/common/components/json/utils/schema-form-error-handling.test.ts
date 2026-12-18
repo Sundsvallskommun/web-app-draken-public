@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { mockEnv } from '@e2e/fixtures/mock-env';
+import { mockEnv } from '../../../../tests/mock-env';
 import type { RJSFSchema } from '@rjsf/utils';
 import { test } from 'vitest';
 

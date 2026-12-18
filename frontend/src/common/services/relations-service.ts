@@ -57,6 +57,28 @@ export const createRelation = (municipalityId: string, sourceId: string, targetE
     });
 };
 
+/** Links an errand of this drake to another Support Management errand, e.g. a tillsyn errand to its permit errand. */
+export const linkSupportErrands = (
+  municipalityId: string,
+  sourceId: string,
+  targetId: string,
+  targetNamespace: string
+) => {
+  const body: Partial<Relation> = {
+    type: 'LINK',
+    source: { resourceId: sourceId, type: 'case', service: 'supportmanagement', namespace: '' },
+    target: { resourceId: targetId, type: 'case', service: 'supportmanagement', namespace: targetNamespace },
+  };
+
+  return apiService
+    .post<ApiResponse<Relation>, Partial<Relation>>(`${municipalityId}/relations`, body)
+    .then((res) => res.data)
+    .catch((e) => {
+      console.error('Something went wrong when linking errands: ' + e);
+      throw e;
+    });
+};
+
 export const deleteRelation = (municipalityId: string, id: string) => {
   const url = `${municipalityId}/relations/${id}`;
 
@@ -185,7 +207,8 @@ export const getReferredFromErrands = (
     });
 };
 
-export const getResolvedRelations = (
+/** The relations of a resource, errands resolved, for the callers where a read that failed means something other than one that found nothing. */
+export const getResolvedRelationsOrThrow = (
   direction: 'source' | 'target',
   municipalityId: string,
   resourceId: string,
@@ -193,8 +216,17 @@ export const getResolvedRelations = (
 ): Promise<ResolvedRelationsResponse> => {
   const url = `${municipalityId}/resolvedrelations/${direction}/${sort}/${resourceId}`;
 
-  return apiService
-    .get<ApiResponse<ResolvedRelationsResponse>>(url)
-    .then((res) => res.data.data)
-    .catch(() => ({ relations: [], caseStatuses: [] }));
+  return apiService.get<ApiResponse<ResolvedRelationsResponse>>(url).then((res) => res.data.data);
 };
+
+/** The same read where relations are shown beside other content and a failure is shown as no relations. */
+export const getResolvedRelations = (
+  direction: 'source' | 'target',
+  municipalityId: string,
+  resourceId: string,
+  sort: string
+): Promise<ResolvedRelationsResponse> =>
+  getResolvedRelationsOrThrow(direction, municipalityId, resourceId, sort).catch(() => ({
+    relations: [],
+    caseStatuses: [],
+  }));

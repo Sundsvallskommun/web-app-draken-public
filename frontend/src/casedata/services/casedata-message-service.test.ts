@@ -3,7 +3,7 @@ import type { IErrand } from '@casedata/interfaces/errand';
 import { apiService } from '@common/services/api-service';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { mockEnv } from '../../../e2e/fixtures/mock-env';
+import { mockEnv } from '../../tests/mock-env';
 import { sendMessage } from './casedata-message-service';
 
 vi.mock('@common/services/api-service', () => ({ apiService: { get: vi.fn(), post: vi.fn() } }));

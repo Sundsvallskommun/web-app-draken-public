@@ -49,8 +49,8 @@ import {
 } from '@supportmanagement/services/support-conversation-service';
 import {
   Channels,
-  ExternalIdType,
   getSupportErrandById,
+  isOrganizationExternalIdType,
   isSupportErrandLocked,
   setSupportErrandStatus,
   Status,
@@ -172,6 +172,10 @@ export const SupportMessageForm: FC<{
     templateId: getDefaultTemplateId(templates, 'sms'),
     means: 'sms',
   });
+  const defaultMyPagesTemplateId = getDefaultTemplateId(templates, 'minasidor');
+  const myPagesBody = defaultMyPagesTemplateId
+    ? buildMessageTemplateBody({ templates, templateId: defaultMyPagesTemplateId, means: 'minasidor' })
+    : removeEmailInformation('minasidor', emailBody);
   const internalSignature = getDefaultMessageBody(templates, 'draken');
 
   const closeAttachmentModal = () => {
@@ -424,6 +428,9 @@ export const SupportMessageForm: FC<{
           case 'draken':
             body = internalSignature;
             break;
+          case 'minasidor':
+            body = myPagesBody;
+            break;
           default:
             body = removeEmailInformation(contactMeans, emailBody);
             break;
@@ -520,9 +527,7 @@ export const SupportMessageForm: FC<{
             )}
             {appConfig.features.useMyPages &&
               (getSupportOwnerStakeholder(supportErrand)?.personNumber ||
-                ([ExternalIdType.COMPANY, ExternalIdType.ENTERPRISE].includes(
-                  getSupportOwnerStakeholder(supportErrand)?.externalIdType as ExternalIdType
-                ) &&
+                (isOrganizationExternalIdType(getSupportOwnerStakeholder(supportErrand)?.externalIdType) &&
                   getSupportOwnerStakeholder(supportErrand)?.externalId)) &&
               (Channels as Record<string, string>)[supportErrand.channel!] !== Channels.ESERVICE_INTERNAL && (
                 <RadioButton
