@@ -80,14 +80,35 @@ export const SUPPORT_DECISION_ROLE_KEYS = [
  */
 const ACTION_ERRAND_OUTCOMES = ['NO_ACTION', 'REPRIMAND', 'WARNING', 'REVOCATION'];
 
-const APPLICATION_OUTCOMES = ['APPROVAL', 'APPROVAL_WITH_CONDITIONS', 'REJECTED', 'INADMISSIBLE', 'DISMISSED'];
+const APPLICATION_OUTCOMES = [
+  'APPROVAL',
+  'APPROVAL_WITH_CONDITIONS',
+  'PARTIAL_APPROVAL',
+  'REJECTED',
+  'INADMISSIBLE',
+  'DISMISSED',
+];
+
+/**
+ * Only a new serving permit, and an addition to one, can be granted in part. The processes that take the outcome are
+ * listed by pw-alkt in ProcessType, and one that does not throws an error no retry can fix.
+ */
+const PARTIAL_APPROVAL_PROCESSES = ['alcohol-serving', 'alcohol-serving-addition'];
+
+const grantsInPart = (processKey: string | undefined): boolean => PARTIAL_APPROVAL_PROCESSES.includes(processKey ?? '');
 
 export const supportDecisionOutcomeNames = (permitType: string): string[] =>
   permitType === ACTION_ERRAND_PERMIT_TYPE ? ACTION_ERRAND_OUTCOMES : APPLICATION_OUTCOMES;
 
 /** The registered outcomes the errand may be decided with, in the order the metadata has them. */
-export const supportDecisionOutcomesOf = (outcomes: DecisionOutcome[], permitType: string): DecisionOutcome[] => {
-  const known = supportDecisionOutcomeNames(permitType);
+export const supportDecisionOutcomesOf = (
+  outcomes: DecisionOutcome[],
+  permitType: string,
+  processKey?: string
+): DecisionOutcome[] => {
+  const known = supportDecisionOutcomeNames(permitType).filter(
+    (name) => name !== 'PARTIAL_APPROVAL' || grantsInPart(processKey)
+  );
   return outcomes.filter((outcome) => !!outcome.name && known.includes(outcome.name));
 };
 
