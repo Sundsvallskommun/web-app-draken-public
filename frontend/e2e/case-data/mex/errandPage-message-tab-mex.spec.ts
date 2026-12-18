@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures/base.fixture';
-import { mockEnv } from '../../fixtures/mock-env';
+import { mockEnv } from '../../../src/tests/mock-env';
 import { mockMessageRenderRequest, mockMessages } from '../fixtures/mockMessages';
 import { mockPersonId } from '../fixtures/mockPersonId';
 import { mockAdmins } from '../fixtures/mockAdmins';

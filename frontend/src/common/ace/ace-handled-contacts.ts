@@ -34,10 +34,15 @@ const removeExpired = (storage: KeyValueStorage, now: number) => {
 };
 
 /**
- * Marks the contact as handled. Returns false when it already was within the last ten minutes,
- * in which case no errand should be created. Without storage every contact counts as new.
+ * Marks the contact as handled. Returns false when it already was within ttlMs (ten minutes unless
+ * given), in which case it should not be handled again. Without storage every contact counts as new.
  */
-export const markContactHandled = (contactId: string, storage = browserStorage(), now = Date.now()): boolean => {
+export const markContactHandled = (
+  contactId: string,
+  storage = browserStorage(),
+  now = Date.now(),
+  ttlMs = HANDLED_CONTACT_TTL_MS
+): boolean => {
   if (!storage) {
     return true;
   }
@@ -47,7 +52,7 @@ export const markContactHandled = (contactId: string, storage = browserStorage()
     if (storage.getItem(key) !== null) {
       return false;
     }
-    storage.setItem(key, String(now + HANDLED_CONTACT_TTL_MS));
+    storage.setItem(key, String(now + ttlMs));
     return true;
   } catch {
     return true;

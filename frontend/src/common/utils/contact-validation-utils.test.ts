@@ -1,6 +1,6 @@
-import { mockEnv } from '@e2e/fixtures/mock-env';
 import { describe, expect, test } from 'vitest';
 
+import { mockEnv } from '../../tests/mock-env';
 import { emailSchema, isValidEmail, isValidPhoneNumber, phoneNumberSchema } from './contact-validation-utils';
 import { phoneNumberFormatter } from './phoneNumberFormatter-utils';
 

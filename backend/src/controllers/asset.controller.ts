@@ -6,18 +6,30 @@ import {
   createErrandAssetRelation,
   deleteErrandAssetRelationsForAsset,
   findAssetIdsForErrand,
-  findSourceErrandIdForAsset,
   findSourceErrandsForAssets,
 } from '@services/asset-relations.service';
-import { fetchErrandNumberById, fetchErrandNumbersByIds } from '@services/errand-lookup.service';
+import { type ErrandRef, type ErrandService, fetchErrandNumber, fetchErrandNumbers, withDefaultNamespace } from '@services/errand-lookup.service';
+import { permitAssetsFilter, type PermitAssetType, permitAssetTypes } from '@services/permit-assets.service';
 import { logger } from '@utils/logger';
 import { Body, Controller, Delete, Get, Param, Patch, Post, QueryParam, Req, UseBefore } from 'routing-controllers';
 import { OpenAPI } from 'routing-controllers-openapi';
 
-import { CASEDATA_NAMESPACE } from '@/config';
+import { CASEDATA_NAMESPACE, MUNICIPALITY_ID } from '@/config';
 import { apiServiceName } from '@/config/api-config';
 import { Asset, AssetCreateRequest, AssetUpdateRequest, DraftAssetUpdateRequest, Status } from '@/data-contracts/partyassets/data-contracts';
 import { apiURL } from '@/utils/util';
+
+/** Pages start at 1. */
+interface PagedAssetResponse {
+  assets: Asset[];
+  _meta: {
+    page: number;
+    limit: number;
+    count: number;
+    totalRecords: number;
+    totalPages: number;
+  };
+}
 
 interface ResponseData<T> {
   data: T;
@@ -28,7 +40,15 @@ type EnrichedAsset = Asset & {
   sourceErrandId?: string;
   sourceErrandNumber?: string;
   sourceErrandNamespace?: string;
+  sourceErrandService?: ErrandService;
 };
+
+const sourceErrandFields = (errand: ErrandRef | undefined, errandNumber: string | undefined) => ({
+  sourceErrandId: errand?.id,
+  sourceErrandNumber: errandNumber,
+  sourceErrandNamespace: errand?.namespace,
+  sourceErrandService: errand?.service,
+});
 
 @Controller()
 export class AssetController {
@@ -103,14 +123,25 @@ export class AssetController {
     return { ...res.data, sourceErrandId: errandId, sourceErrandNamespace: errandId ? CASEDATA_NAMESPACE : undefined };
   }
 
-  private async enrichWithErrandNumbers(user: RequestWithUser['user'], municipalityId: string, assets: EnrichedAsset[]): Promise<EnrichedAsset[]> {
-    const refs = assets.filter(a => !!a.sourceErrandId).map(a => ({ id: a.sourceErrandId as string, namespace: a.sourceErrandNamespace }));
-    if (refs.length === 0) return assets;
-    const numbers = await fetchErrandNumbersByIds(municipalityId, refs, user);
-    return assets.map(asset => ({
-      ...asset,
-      sourceErrandNumber: asset.sourceErrandId ? numbers.get(asset.sourceErrandId) : undefined,
-    }));
+  /** Every asset with the errand it was made from, found in Relations, whichever errand service it lives in. */
+  private async enrichWithSourceErrands(user: RequestWithUser['user'], municipalityId: string, assets: Asset[]): Promise<EnrichedAsset[]> {
+    const ids = assets.map(asset => asset.id).filter((id): id is string => !!id);
+    const sources = await findSourceErrandsForAssets(municipalityId, ids, user);
+    const numbers = await fetchErrandNumbers(municipalityId, Array.from(sources.values()), user);
+    return assets.map(asset => {
+      const source = asset.id ? sources.get(asset.id) : undefined;
+      return { ...asset, ...sourceErrandFields(source, source && numbers.get(source.id)) };
+    });
+  }
+
+  /** PT's errand view: only the assets linked to this case-data errand, each carrying it. */
+  private async narrowToErrand(user: RequestWithUser['user'], municipalityId: string, assets: Asset[], errandId: string): Promise<EnrichedAsset[]> {
+    const errand = withDefaultNamespace({ id: errandId, service: 'case-data' });
+    const [linkedIds, errandNumber] = await Promise.all([
+      findAssetIdsForErrand(municipalityId, errandId, user),
+      fetchErrandNumber(municipalityId, errand, user),
+    ]);
+    return assets.filter(asset => asset.id && linkedIds.has(asset.id)).map(asset => ({ ...asset, ...sourceErrandFields(errand, errandNumber) }));
   }
 
   private async listAssetsForPath(
@@ -122,37 +153,9 @@ export class AssetController {
   ): Promise<EnrichedAsset[]> {
     const assets = await this.fetchUpstreamAssets(req.user, municipalityId, path, upstreamParams);
     if (assets.length === 0) return [];
-
-    if (errandId) {
-      // All callers that pass errandId here are casedata-side endpoints, so the errand lives in CASEDATA_NAMESPACE.
-      const [errandAssetIds, errandNumber] = await Promise.all([
-        findAssetIdsForErrand(municipalityId, errandId, req.user),
-        fetchErrandNumberById(municipalityId, errandId, req.user, CASEDATA_NAMESPACE),
-      ]);
-      return assets
-        .filter(asset => asset.id && errandAssetIds.has(asset.id))
-        .map(asset => ({
-          ...asset,
-          sourceErrandId: errandId,
-          sourceErrandNumber: errandNumber,
-          sourceErrandNamespace: CASEDATA_NAMESPACE,
-        }));
-    }
-
-    const sourceErrandByAssetId = await findSourceErrandsForAssets(
-      municipalityId,
-      assets.map(asset => asset.id).filter((id): id is string => !!id),
-      req.user,
-    );
-    const enriched: EnrichedAsset[] = assets.map(asset => {
-      const ref = asset.id ? sourceErrandByAssetId.get(asset.id) : undefined;
-      return {
-        ...asset,
-        sourceErrandId: ref?.id,
-        sourceErrandNamespace: ref?.namespace,
-      };
-    });
-    return this.enrichWithErrandNumbers(req.user, municipalityId, enriched);
+    return errandId
+      ? this.narrowToErrand(req.user, municipalityId, assets, errandId)
+      : this.enrichWithSourceErrands(req.user, municipalityId, assets);
   }
 
   @Get('/errand-services')
@@ -221,6 +224,44 @@ export class AssetController {
     return { data, message: 'success' };
   }
 
+  @Get('/permit-assets/types')
+  @OpenAPI({ summary: "The permit asset types this app's permit list shows, with their display names" })
+  @UseBefore(authMiddleware)
+  getPermitAssetTypes(): ResponseData<PermitAssetType[]> {
+    return { data: permitAssetTypes(), message: 'success' };
+  }
+
+  // The filter is built here from the app's permit types, so this cannot list other assets, e.g. persons' parking permits.
+  @Get('/permit-assets')
+  @OpenAPI({ summary: 'Pages through permit assets, optionally narrowed by permit type, active status and a search term' })
+  @UseBefore(authMiddleware)
+  async searchPermitAssets(
+    @Req() req: RequestWithUser,
+    @QueryParam('term') term?: string,
+    @QueryParam('activeOnly') activeOnly?: boolean,
+    @QueryParam('types') types?: string, // comma-separated; empty means all of the app's permit types
+    @QueryParam('page') page?: string,
+    @QueryParam('limit') limit?: string,
+    @QueryParam('sortDirection') sortDirection?: string,
+  ): Promise<ResponseData<PagedAssetResponse>> {
+    const allowedTypes = permitAssetTypes().map(({ type }) => type);
+    if (allowedTypes.length === 0) {
+      throw new HttpException(404, 'This app has no permit types');
+    }
+    const typeList = (types ?? '')
+      .split(',')
+      .map(type => type.trim())
+      .filter(Boolean);
+    const unknownTypes = typeList.filter(type => !allowedTypes.includes(type));
+    if (unknownTypes.length > 0) {
+      throw new HttpException(400, `Not permit types of this app: ${unknownTypes.join(', ')}`);
+    }
+    const filter = permitAssetsFilter({ term, activeOnly: activeOnly ?? true, types: typeList }, allowedTypes);
+    const url = `${this.PARTYASSETS_SERVICE}/${MUNICIPALITY_ID}/assets/search${this.buildAssetQuery({ filter, page, limit, sortDirection })}`;
+    const res = await this.apiService.get<PagedAssetResponse>({ url }, req.user);
+    return { data: res.data, message: 'success' };
+  }
+
   @Get('/assets/:id')
   @OpenAPI({ summary: 'Get a single asset by id, enriched with source errand when available' })
   @UseBefore(authMiddleware)
@@ -233,19 +274,8 @@ export class AssetController {
     const url = `${this.PARTYASSETS_SERVICE}/${municipalityId}/assets/${encodeURIComponent(id)}`;
     const res = await this.apiService.get<Asset>({ url }, req.user);
     try {
-      const sourceErrand = await findSourceErrandIdForAsset(municipalityId, id, req.user);
-      const sourceErrandNumber = sourceErrand
-        ? await fetchErrandNumberById(municipalityId, sourceErrand.id, req.user, sourceErrand.namespace)
-        : undefined;
-      return {
-        data: {
-          ...res.data,
-          sourceErrandId: sourceErrand?.id,
-          sourceErrandNumber,
-          sourceErrandNamespace: sourceErrand?.namespace,
-        },
-        message: 'success',
-      };
+      const [enriched] = await this.enrichWithSourceErrands(req.user, municipalityId, [res.data]);
+      return { data: enriched, message: 'success' };
     } catch (e) {
       logger.error(`Asset ${id} was fetched, but source errand enrichment failed: `, e);
       return { data: res.data, message: 'success' };

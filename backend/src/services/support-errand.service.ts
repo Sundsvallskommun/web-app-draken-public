@@ -22,7 +22,7 @@ import {
   Stakeholder as SupportStakeholder,
 } from '@/data-contracts/supportmanagement/data-contracts';
 import { CreateAttachmentDto } from '@/interfaces/attachment.interface';
-import { ExternalIdType } from '@/interfaces/externalIdType.interface';
+import { isOrganizationExternalIdType } from '@/interfaces/externalIdType.interface';
 import { Role } from '@/interfaces/role';
 import { ContactChannelType } from '@/interfaces/support-contactchannel';
 import { SupportManagementChannels } from '@/interfaces/supportmanagement-channel.interface';
@@ -78,6 +78,8 @@ export interface ErrandFilterInput {
   /** Party id already resolved from the query (org number or personal number), if any. */
   partyId?: string;
   stakeholders?: string;
+  /** Only errands with a PRIMARY stakeholder. */
+  hasCustomer?: boolean;
   priority?: string;
   category?: string;
   type?: string;
@@ -103,7 +105,7 @@ const orGroup = (field: string, csv: string): string =>
  * Pure: any party-id lookup must be performed by the caller and passed in via `partyId`.
  */
 export const buildErrandFilter = (input: ErrandFilterInput): string => {
-  const { query: queryRaw, partyId, stakeholders, priority, category, type, labelCategory, labelType, labelSubType } = input;
+  const { query: queryRaw, partyId, stakeholders, hasCustomer, priority, category, type, labelCategory, labelType, labelSubType } = input;
   const { channel, status, resolution, start, end } = input;
   const filterList: string[] = [];
 
@@ -135,6 +137,9 @@ export const buildErrandFilter = (input: ErrandFilterInput): string => {
 
   if (stakeholders) {
     filterList.push(`(assignedUserId:'${stakeholders}' or (assignedUserId is null and reporterUserId:'${stakeholders}' ))`);
+  }
+  if (hasCustomer) {
+    filterList.push(`exists(stakeholders.role:'PRIMARY')`);
   }
   if (priority) {
     filterList.push(orGroup('priority', priority));
@@ -183,6 +188,7 @@ export type LabelSpec = { department?: string; category: string; type?: string; 
 export interface NewErrandDefaults {
   classification?: { category: string; type: string };
   labels?: LabelSpec;
+  parameters?: Parameter[];
 }
 
 // Default classification and labels applied to a new empty errand, per application (drake).
@@ -212,9 +218,20 @@ export const NEW_ERRAND_DEFAULTS: Record<string, NewErrandDefaults> = {
   LOK: {
     labels: { category: 'IAF', type: 'IAF/WORK_AND_LIVELIHOOD' },
   },
+  AOT: {
+    labels: { category: 'AOT', type: 'AOT/UNCATEGORIZED' },
+    parameters: [{ key: 'premisesMunicipalityId', displayName: 'Kommun', values: ['2281'] }],
+  },
 };
 
 export const getNewErrandDefaults = (application?: string): NewErrandDefaults | undefined => NEW_ERRAND_DEFAULTS[application ?? ''];
+
+export const newErrandParameters = (defaults?: Parameter[], requested?: Parameter[]): Parameter[] | undefined => {
+  const requestedKeys = new Set((requested ?? []).map(parameter => parameter.key));
+  const keptDefaults = (defaults ?? []).filter(parameter => !requestedKeys.has(parameter.key));
+  const parameters = [...keptDefaults, ...(requested ?? [])];
+  return parameters.length ? parameters : undefined;
+};
 
 /** Exact `resourcePath` match, or a match below a ROOT prefix: defaults are written relative to the root. */
 const matchesPath = (label: Label, path: string): boolean => label.resourcePath === path || (label.resourcePath?.endsWith(`/${path}`) ?? false);
@@ -263,11 +280,11 @@ const mapAddresses = (s: SupportStakeholder): CasedataStakeholderDTO['addresses'
 /**
  * Maps a SupportManagement stakeholder onto a CaseData stakeholder when forwarding an errand.
  * `organizationNumber` is resolved by the caller (stakeholder parameter or Legal Entity lookup)
- * and only emitted for COMPANY stakeholders.
+ * and only emitted for organization (COMPANY/ENTERPRISE) stakeholders.
  */
 export const toCasedataStakeholder = (s: SupportStakeholder, organizationNumber?: string): CasedataStakeholderDTO => {
   const roles = [s.role === SupportStakeholderRole.PRIMARY ? Role.APPLICANT : Role.CONTACT_PERSON];
-  if (s.externalIdType === ExternalIdType.COMPANY) {
+  if (isOrganizationExternalIdType(s.externalIdType)) {
     return {
       type: CasedataStakeholderDtoTypeEnum.ORGANIZATION,
       roles,
