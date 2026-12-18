@@ -1,6 +1,7 @@
 import TextEditor from '@common/components/dynamic-text-editor';
 import { ContactReason } from '@common/data-contracts/supportmanagement/data-contracts';
 import { isAOT, isLOK } from '@common/services/application-service';
+import { wasCreatedFromCustomerOverview } from '@common/services/customer-inspection-service';
 import { appConfig } from '@config/appconfig';
 import { Checkbox, cx, FormControl, FormErrorMessage, FormLabel, Select, Textarea } from '@sk-web-gui/react';
 import { useMetadataStore } from '@stores/index';
@@ -21,6 +22,9 @@ import { ExternalCaseRegistrationNumberInput } from './ExternalCaseRegistrationN
 import { LabelCategorization } from './LabelCategorization';
 import { PremisesMunicipalitySelector } from './PremisesMunicipalitySelector';
 import { TwoLevelCategorization } from './TwoLevelCategorization';
+
+const categorizationIsFixed = (supportErrand: SupportErrand): boolean =>
+  isAOT() && (supportErrand.channel === 'ESERVICE' || wasCreatedFromCustomerOverview(supportErrand));
 
 export const SupportErrandBasicsAboutForm: FC<{
   supportErrand: SupportErrand;
@@ -72,7 +76,7 @@ export const SupportErrandBasicsAboutForm: FC<{
       {appConfig.features.useLabelCategorization ? (
         <div className="w-full flex gap-20">
           <LabelCategorization
-            readOnly={isAOT() && supportErrand.channel === 'ESERVICE'}
+            readOnly={categorizationIsFixed(supportErrand)}
             supportErrand={supportErrand}
             supportMetadata={supportMetadata!}
           />
