@@ -31,7 +31,7 @@ export const SupportErrandDetailsTab: React.FC = () => {
   );
   const showsJsonParameters = !loadsTypeForm && otherJsonParameters.length > 0 && !!municipalityId;
   // Nothing to show under either heading: the type form needs a saved errand type, other documents need a filed parameter.
-  const showsNoJsonParameters = !loadsTypeForm && !showsTypeForm && !showsJsonParameters;
+  const showsNoJsonParameters = usesTypeForm && !loadsTypeForm && !showsTypeForm && !showsJsonParameters;
 
   const simpleParams = useMemo(
     () =>
