@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { mockEnv } from '../../../../tests/mock-env';
 import type { RJSFSchema } from '@rjsf/utils';
 import { test } from 'vitest';
 
+import { mockEnv } from '../../../../tests/mock-env';
 import createJsonErrorTransformer, { getSchemaFormErrors } from './schema-form-error-handling';
 import { schemaFormValidator } from './schema-form-validator';
 
