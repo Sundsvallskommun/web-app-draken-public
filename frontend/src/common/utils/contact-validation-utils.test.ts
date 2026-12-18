@@ -57,6 +57,10 @@ describe('isValidPhoneNumber', () => {
     expect(isValidPhoneNumber(phoneNumber)).toBe(false);
   });
 
+  test.each(['', ' ', '   '])('rejects the blank value "%s"', (blank) => {
+    expect(isValidPhoneNumber(blank)).toBe(false);
+  });
+
   test.each(acceptedPhoneNumbers)('formats %s into a number the sms endpoints accept', (phoneNumber) => {
     expect(phoneNumberFormatter(phoneNumber)).toMatch(smsRecipientPattern);
   });
@@ -97,8 +101,18 @@ describe('emailSchema', () => {
     expect(() => emailSchema().validateSync(mockEmailWithoutAt)).toThrow('E-postadress har fel format');
   });
 
+  test('allows an empty value', () => {
+    expect(emailSchema().isValidSync('')).toBe(true);
+    expect(emailSchema().isValidSync(undefined)).toBe(true);
+  });
+
   test('isValidEmail', () => {
     expect(isValidEmail(mockEmail)).toBe(true);
+    expect(isValidEmail(mockRecipientEmail)).toBe(true);
     expect(isValidEmail(mockEmailWithoutAt)).toBe(false);
+  });
+
+  test.each(['', ' ', '   ', '\t'])('isValidEmail rejects the blank value "%s"', (blank) => {
+    expect(isValidEmail(blank)).toBe(false);
   });
 });

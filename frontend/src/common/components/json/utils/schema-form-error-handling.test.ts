@@ -20,6 +20,9 @@ test('validates format email with the same rule and message as the rest of Drake
   assert.equal(validate(schema, { contact: mockEnv.mockEmail }).length, 0);
   // Saved as typed, so the leading space in mockRecipientEmail makes it invalid here
   assert.equal(validate(schema, { contact: mockEnv.mockRecipientEmail }).length, 1);
+  // A blank value is not an address either
+  assert.equal(validate(schema, { contact: '' }).length, 1);
+  assert.equal(validate(schema, { contact: '   ' }).length, 1);
   const [invalidEmailError] = validate(schema, { contact: mockEnv.mockEmail.replace('@', '.') });
   assert.equal(invalidEmailError.message, 'E-postadress har fel format');
 });
