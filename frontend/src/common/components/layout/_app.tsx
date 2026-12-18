@@ -83,7 +83,9 @@ function AppInitializer({ children }: Readonly<{ children: ReactNode }>) {
   useEffect(() => {
     if (appConfig.isSupportManagement && process.env.NEXT_PUBLIC_MUNICIPALITY_ID) {
       getSupportMetadata(process.env.NEXT_PUBLIC_MUNICIPALITY_ID).then((res) => {
-        useMetadataStore.getState().setSupportMetadata(res.metadata);
+        if (res.metadata) {
+          useMetadataStore.getState().setSupportMetadata(res.metadata);
+        }
       });
     }
   }, []);

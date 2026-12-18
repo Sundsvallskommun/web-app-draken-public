@@ -119,6 +119,16 @@ const inheritedParameters = (source: SupportErrand): CParameter[] => {
   );
 };
 
+const INSPECTION_ORIGIN_KEY = 'inspectionOrigin';
+const INSPECTION_ORIGIN_DISPLAY_NAME = 'Ursprung';
+const CUSTOMER_OVERVIEW_ORIGIN = 'CUSTOMER_OVERVIEW';
+
+const markedAsCreatedFromCustomerOverview = (parameters: CParameter[]): CParameter[] =>
+  upsertErrandParameter(parameters, INSPECTION_ORIGIN_KEY, CUSTOMER_OVERVIEW_ORIGIN, INSPECTION_ORIGIN_DISPLAY_NAME);
+
+export const wasCreatedFromCustomerOverview = (errand: Pick<SupportErrand, 'parameters'> | undefined): boolean =>
+  getErrandParameterValue(errand?.parameters, INSPECTION_ORIGIN_KEY) === CUSTOMER_OVERVIEW_ORIGIN;
+
 export interface CreatedInspection {
   errandNumber: string;
   /** False when the errand was created but the link to the permit errand was not, which the handler is told. */
@@ -147,7 +157,7 @@ export const createInspectionErrand = async (
 
   const created = await initiateSupportErrand(municipalityId, {
     labels,
-    parameters: inheritedParameters(source),
+    parameters: markedAsCreatedFromCustomerOverview(inheritedParameters(source)),
     stakeholders: (source.stakeholders ?? [])
       .filter((stakeholder) => stakeholder.role === 'PRIMARY' || isPbi(stakeholder))
       .map(stakeholderCopy),
