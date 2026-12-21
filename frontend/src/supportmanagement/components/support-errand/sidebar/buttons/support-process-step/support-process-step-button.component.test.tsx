@@ -8,7 +8,6 @@ import {
   setSupportErrandStatus,
   SupportErrand,
 } from '@supportmanagement/services/support-errand-service';
-import { inspectionProtocolSummary } from '@supportmanagement/services/support-inspection-protocol-service';
 import {
   completeSupportInvestigation,
   getSupportInvestigation,
@@ -42,6 +41,8 @@ vi.mock('@supportmanagement/services/support-decision-service', () => ({
   isSupportDecisionDraft: (decision: { decisionType?: string }) => decision.decisionType === 'PROPOSED',
   supportDecisionPermitType: () => 'SERVERINGSTILLSTAND',
   ACTION_ERRAND_PERMIT_TYPE: 'ATGARD',
+  INSPECTION_CLOSED: 'INSPECTION_CLOSED',
+  INSPECTION_CLOSED_WITH_DEFICIENCIES: 'INSPECTION_CLOSED_WITH_DEFICIENCIES',
   outcomeWithoutConditions: (outcome: string | undefined) => outcome ?? '',
   supportDecisionOutcomeNames: () => ['APPROVAL', 'APPROVAL_WITH_CONDITIONS', 'REJECTED', 'INADMISSIBLE', 'DISMISSED'],
 }));
@@ -69,10 +70,6 @@ vi.mock('@supportmanagement/services/support-investigation-service', async (impo
   ...(await importOriginal<object>()),
   getSupportInvestigation: vi.fn(),
   completeSupportInvestigation: vi.fn(),
-}));
-vi.mock('@supportmanagement/services/support-inspection-protocol-service', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  inspectionProtocolSummary: vi.fn(),
 }));
 vi.mock('@supportmanagement/services/support-measure-service', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -170,7 +167,6 @@ beforeEach(() => {
   vi.mocked(completeSupportInvestigation)
     .mockReset()
     .mockResolvedValue({ id: 'investigation-1', status: 'COMPLETED' } as never);
-  vi.mocked(inspectionProtocolSummary).mockReset();
   vi.mocked(getSupportMeasures).mockReset().mockResolvedValue([]);
   vi.mocked(sendSupportProcessSignal).mockReset().mockResolvedValue(undefined);
   vi.mocked(startSupportProcess).mockReset().mockResolvedValue(undefined);
@@ -254,7 +250,8 @@ test('the decision is read again for the gate, so one saved after the list was r
 
 const INSPECTION_DECISION_GATES = ['action_errand_requested', 'inspection_approved', 'process_cancelled'];
 
-const anInspectionInDecision = () => {
+/** An inspection standing in its decision phase, closed with the outcome the handler decided on. */
+const anInspectionInDecision = (outcome?: string) => {
   const process = {
     processKey: 'internal-inspection',
     processStatus: 'WAITING',
@@ -263,11 +260,11 @@ const anInspectionInDecision = () => {
   };
   useSupportStore.setState({ supportErrand: { ...errandAt('decision_phase', []), process } as SupportErrand });
   vi.mocked(getSupportErrandProcessState).mockResolvedValue({ process, startability: 'LIVE_INSTANCE' } as never);
+  vi.mocked(getSupportDecisions).mockResolvedValue(aDecision().map((decision) => ({ ...decision, outcome })) as never);
 };
 
 test('an inspection that requires action is not sent on without an action point to carry over', async () => {
-  anInspectionInDecision();
-  vi.mocked(inspectionProtocolSummary).mockReturnValue('actionRequired');
+  anInspectionInDecision('INSPECTION_CLOSED_WITH_DEFICIENCIES');
   vi.mocked(getSupportMeasures).mockResolvedValue([
     { id: 'control-1', type: 'INTERNAL', status: 'ACTIVE', result: 'NOT_COMPLETED' },
     { id: 'action-1', type: 'EXTERNAL', status: 'INACTIVE' },
@@ -288,8 +285,7 @@ test('an inspection that requires action is not sent on without an action point 
 });
 
 test('an inspection that requires action is sent on once it has an active action point', async () => {
-  anInspectionInDecision();
-  vi.mocked(inspectionProtocolSummary).mockReturnValue('actionRequired');
+  anInspectionInDecision('INSPECTION_CLOSED_WITH_DEFICIENCIES');
   vi.mocked(getSupportMeasures).mockResolvedValue([{ id: 'action-1', type: 'EXTERNAL', status: 'ACTIVE' }]);
 
   renderButton();
@@ -302,9 +298,8 @@ test('an inspection that requires action is sent on once it has an active action
   );
 });
 
-test('an approved inspection needs no action points', async () => {
-  anInspectionInDecision();
-  vi.mocked(inspectionProtocolSummary).mockReturnValue('approved');
+test('an inspection closed without further action needs no action points', async () => {
+  anInspectionInDecision('INSPECTION_CLOSED');
 
   renderButton();
 
@@ -315,9 +310,8 @@ test('an approved inspection needs no action points', async () => {
   expect(getSupportMeasures).not.toHaveBeenCalled();
 });
 
-test('a summary the process has no step for is told apart from no summary at all', async () => {
-  anInspectionInDecision();
-  vi.mocked(inspectionProtocolSummary).mockReturnValue('revisit');
+test('an outcome the model has no gate for is told apart from no outcome at all', async () => {
+  anInspectionInDecision('APPROVAL');
 
   renderButton();
 
@@ -326,33 +320,15 @@ test('a summary the process has no step for is told apart from no summary at all
 
   await waitFor(() =>
     expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'common:process.actions.inspection_summary_without_step', status: 'error' })
+      expect.objectContaining({ message: 'common:process.actions.inspection_outcome_without_step', status: 'error' })
     )
   );
   expect(sendSupportProcessSignal).not.toHaveBeenCalled();
   expect(completeSupportDecision).not.toHaveBeenCalled();
 });
 
-test('an inspection without a summary at all is asked for one', async () => {
-  anInspectionInDecision();
-  vi.mocked(inspectionProtocolSummary).mockReturnValue(undefined);
-
-  renderButton();
-
-  const button = await theButton();
-  button.click();
-
-  await waitFor(() =>
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'common:process.actions.inspection_summary_needed', status: 'error' })
-    )
-  );
-  expect(sendSupportProcessSignal).not.toHaveBeenCalled();
-});
-
-test('an inspection the process has already moved on from concludes the draft instead of asking for a summary', async () => {
-  anInspectionInDecision();
-  vi.mocked(inspectionProtocolSummary).mockReturnValue('approved');
+test('an inspection the process has already moved on from concludes the draft instead of asking for an outcome', async () => {
+  anInspectionInDecision('INSPECTION_CLOSED');
   vi.mocked(getSupportErrandProcessState).mockResolvedValue({
     process: {
       processKey: 'internal-inspection',
