@@ -27,7 +27,11 @@ const mockMessageTemplates = {
       content: b64('<p>Explicit standardinnehåll</p>'),
       metadata: [{ key: 'templateRole', value: 'default' }],
     },
-    { identifier: 'mex.email.signature', name: 'E-postsignatur', content: b64('<p>Med vänliga hälsningar {{user}}</p>') },
+    {
+      identifier: 'mex.email.signature',
+      name: 'E-postsignatur',
+      content: b64('<p>Med vänliga hälsningar {{user}}</p>'),
+    },
     { identifier: 'mex.sms.default', name: 'SMS-mall', content: b64('SMS-mall innehåll') },
     { identifier: 'mex.sms.reminder', name: 'SMS-påminnelse', content: b64('SMS-påminnelse') },
     { identifier: 'mex.sms.signature', name: 'SMS-signatur', content: b64('/ {{user}}') },
@@ -39,7 +43,11 @@ const mockMessageTemplates = {
 test.describe('Message tab', () => {
   test.beforeEach(async ({ page, mockRoute }) => {
     await mockRoute('**/templates?**', mockMessageTemplates, { method: 'GET' });
-    await mockRoute('**/schemas/*/latest', { data: { id: 'mock-schema-id', value: {} }, message: 'success' }, { method: 'GET' });
+    await mockRoute(
+      '**/schemas/*/latest',
+      { data: { id: 'mock-schema-id', value: {} }, message: 'success' },
+      { method: 'GET' }
+    );
     await mockRoute('**/personid', mockPersonId, { method: 'POST' });
     await mockRoute('**/users/admins', mockAdmins, { method: 'GET' });
     await mockRoute('**/me', mockMe, { method: 'GET' }); // @mockMe
@@ -47,7 +55,10 @@ test.describe('Message tab', () => {
     await mockRoute('**/parking-permits/', mockPermits, { method: 'GET' });
     await mockRoute('**/parking-permits/?personId=aaaaaaa-bbbb-aaaa-bbbb-aaaabbbbcccc', mockPermits, { method: 'GET' });
     await page.route(/\/errand\/\d*/, async (route) => {
-      if (route.request().method() !== 'GET') { await route.fallback(); return; }
+      if (route.request().method() !== 'GET') {
+        await route.fallback();
+        return;
+      }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockMexErrand_base) });
     }); // @getErrandById
     await page.route(/\/errand\/\d+\/attachments$/, async (route) => {
@@ -64,11 +75,17 @@ test.describe('Message tab', () => {
     await mockRoute('**/sourcerelations/**/**', mockRelations, { method: 'GET' }); // @getSourceRelations
     await mockRoute('**/targetrelations/**/**', mockRelations, { method: 'GET' }); // @getTargetRelations
     await mockRoute('**/namespace/errands/**/communication/conversations', mockConversations, { method: 'GET' }); // @getConversations
-    await mockRoute('**/errands/**/communication/conversations/*/messages', mockConversationMessages, { method: 'GET' }); // @getConversationMessages
+    await mockRoute('**/errands/**/communication/conversations/*/messages', mockConversationMessages, {
+      method: 'GET',
+    }); // @getConversationMessages
     await mockRoute('**/assets?**', mockAsset, { method: 'GET' });
     await mockRoute('**/errands/*/facilities', mockMexErrand_base, { method: 'POST' });
     await mockRoute('**/schemas/FTErrandAssets/latest', mockJsonSchema, { method: 'GET' }); // @getJsonSchema
-    await mockRoute('**/schemas/*/ui-schema', { data: { id: 'mock-ui-schema-id', value: {} }, message: 'success' }, { method: 'GET' }); // @getUiSchema
+    await mockRoute(
+      '**/schemas/*/ui-schema',
+      { data: { id: 'mock-ui-schema-id', value: {} }, message: 'success' },
+      { method: 'GET' }
+    ); // @getUiSchema
     await mockRoute('**/estateInfo/**1:1', mockEstateInfo11, { method: 'GET' }); // @getEstateInfo
     await mockRoute('**/estateInfo/**1:2', mockEstateInfo12, { method: 'GET' }); // @getEstateInfo
   });
@@ -175,7 +192,9 @@ test.describe('Message tab', () => {
     await page.locator('[data-cy="newPhoneNumber-button"]').first().click();
     await expect(page.locator('[data-cy="newPhoneNumber-error"]').getByText('Ej giltigt telefonnummer')).toBeVisible();
     await expect(page.locator('[data-cy^="phone-tag-"]')).toHaveCount(0);
-    await expect(page.locator('[data-cy="newPhoneNumber"]').first()).toHaveValue(mockEnv.mockPhoneNumber.replace('174', 'abc'));
+    await expect(page.locator('[data-cy="newPhoneNumber"]').first()).toHaveValue(
+      mockEnv.mockPhoneNumber.replace('174', 'abc')
+    );
 
     await page.locator('[data-cy="newPhoneNumber"]').first().clear();
     await page.locator('[data-cy="newPhoneNumber"]').first().fill(mockEnv.mockPhoneNumberCountryCode);
@@ -185,16 +204,18 @@ test.describe('Message tab', () => {
     await expect(page.locator('[data-cy="phone-tag-0"]')).toContainText(mockEnv.mockPhoneNumberCountryCode);
     await expect(page.locator('[data-cy="newPhoneNumber"]').first()).toHaveValue('');
 
-    const sendSmsRequestPromise = page.waitForRequest(
-      (req) => req.url().includes('/sms') && req.method() === 'POST'
-    );
+    const sendSmsRequestPromise = page.waitForRequest((req) => req.url().includes('/sms') && req.method() === 'POST');
     await page.locator('[data-cy="send-message-button"]').first().click({ force: true });
 
     const body = (await sendSmsRequestPromise).postDataJSON();
     expect(body.phonenumber).toBe(mockEnv.mockPhoneNumberCountryCode);
   });
 
-  test('sends email with an existing attachment from errand and a new attachment', async ({ page, mockRoute, dismissCookieConsent }) => {
+  test('sends email with an existing attachment from errand and a new attachment', async ({
+    page,
+    mockRoute,
+    dismissCookieConsent,
+  }) => {
     await mockRoute('**/render', mockMessageRenderRequest, { method: 'POST' });
     await mockRoute('**/email', mockMessages, { method: 'POST' }); // @sendEmail
     await mockRoute('**/attachments', mockAttachments, { method: 'POST' }); // @postAttachments
@@ -215,7 +236,10 @@ test.describe('Message tab', () => {
       .find((stakeholder) => stakeholder.roles.includes('APPLICANT'))
       ?.contactInformation?.find((c) => c.contactType === 'EMAIL')?.value;
 
-    await page.locator('[data-cy="existing-email-addresses"]').first().selectOption(ownerEmail + ' (Ärendeägare)');
+    await page
+      .locator('[data-cy="existing-email-addresses"]')
+      .first()
+      .selectOption(ownerEmail + ' (Ärendeägare)');
     await page.locator('[data-cy="new-email-input"]').first().clear();
     await page.locator('[data-cy="new-email-input"]').first().fill(mockEnv.mockEmail.replace('@', '.'));
     await expect(page.locator('[data-cy="new-email-error"]')).not.toBeVisible();
@@ -262,6 +286,88 @@ test.describe('Message tab', () => {
 
     const sendEmailResponse = await sendEmailResponsePromise;
     expect(sendEmailResponse.status()).toBe(200);
+  });
+
+  test('sends one email to all recipients and copies', async ({ page, mockRoute, dismissCookieConsent, env }) => {
+    await mockRoute('**/render', mockMessageRenderRequest, { method: 'POST' });
+    await mockRoute('**/email', mockMessages, { method: 'POST' }); // @sendEmail
+
+    const [firstRecipient, secondRecipient] = env.mockSharedRecipientEmails;
+    const ccRecipient = env.mockCcEmail;
+
+    const emailRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/email') && request.method() === 'POST') {
+        emailRequests.push(request.postData() ?? '');
+      }
+    });
+
+    await goToMessageTab(page, dismissCookieConsent);
+    await page.locator('[data-cy="new-message-button"]').click();
+    await page.locator('[data-cy="useEmail-radiobutton-true"]').first().click({ force: true });
+
+    const emailEditor = page.locator('[data-cy="decision-richtext-wrapper"]:visible').first().locator('.ql-editor');
+    await expect(emailEditor).toBeVisible();
+    await emailEditor.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('Mock message');
+
+    for (const recipient of [firstRecipient, secondRecipient]) {
+      await page.locator('[data-cy="new-email-input"]').first().fill(recipient);
+      await page.locator('[data-cy="add-new-email-button"]').first().click();
+    }
+    await page.locator('[data-cy="cc-new-email-input"]').first().fill(env.mockEmail.replace('@', '.'));
+    await expect(page.locator('[data-cy="cc-new-email-error"]')).not.toBeVisible();
+    await page.locator('[data-cy="cc-add-new-email-button"]').first().click();
+    await expect(page.locator('[data-cy="cc-new-email-error"]').getByText('E-postadress har fel format')).toBeVisible();
+    await expect(page.locator('[data-cy^="cc-email-tag-"]')).toHaveCount(0);
+    await expect(page.locator('[data-cy="new-email-error"]')).not.toBeVisible();
+    await page.locator('[data-cy="cc-new-email-input"]').first().fill(ccRecipient);
+    await expect(page.locator('[data-cy="cc-new-email-error"]')).not.toBeVisible();
+    await page.locator('[data-cy="cc-add-new-email-button"]').first().click();
+    await expect(page.locator('[data-cy="cc-new-email-input"]').first()).toHaveValue('');
+
+    await expect(page.getByText('Ditt meddelande har 2 mottagare')).toBeVisible();
+    await expect(page.getByText('Ditt meddelande har 1 kopia')).toBeVisible();
+    await expect(page.locator('[data-cy="email-tag-1"]').getByText(secondRecipient)).toBeVisible();
+    await expect(page.locator('[data-cy="cc-email-tag-0"]').getByText(ccRecipient)).toBeVisible();
+
+    const sendEmailResponsePromise = page.waitForResponse(
+      (resp) => resp.url().includes('/email') && resp.request().method() === 'POST'
+    );
+    await page.locator('[data-cy="send-message-button"]:visible').first().click();
+    await sendEmailResponsePromise;
+
+    await expect(page.locator('.sk-snackbar-text', { hasText: 'E-postmeddelandet skickades' })).toBeVisible();
+    expect(emailRequests).toHaveLength(1);
+    const body = emailRequests[0].replace(/[\n\r\s]/g, '');
+    expect(body).toContain(`name="recipients[]"${firstRecipient}`);
+    expect(body).toContain(`name="recipients[]"${secondRecipient}`);
+    expect(body).toContain(`name="ccRecipients[]"${ccRecipient}`);
+  });
+
+  test('shows all recipients and copies on a shared email', async ({ page, mockRoute, dismissCookieConsent, env }) => {
+    await mockRoute('**/messages/*/viewed/*', mockMessages, { method: 'PUT' });
+    const [sharedMessage] = mockMessages.data;
+    const recipients = env.mockSharedRecipientEmails;
+    const ccRecipients = [env.mockCcEmail];
+    await page.route(/\/errand\/\d+\/messages$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...mockMessages, data: [{ ...sharedMessage, recipients, ccRecipients }] }),
+      });
+    });
+
+    await goToMessageTab(page, dismissCookieConsent);
+
+    const node = page.locator(`[data-cy="node-${sharedMessage.emailHeaders[0].values}"]`);
+    await expect(node).toContainText(`Till: ${recipients.slice(0, 3).join(', ')}`);
+    await expect(node.getByRole('button', { name: '+ 2 andra' })).toBeVisible();
+    await expect(node).toContainText(`Kopia: ${ccRecipients[0]}`);
+
+    await node.getByRole('button', { name: '+ 2 andra' }).click();
+    await expect(node).toContainText(recipients.join(', '));
   });
 
   test('answers inbound email message by email', async ({ page, mockRoute, dismissCookieConsent, env }) => {

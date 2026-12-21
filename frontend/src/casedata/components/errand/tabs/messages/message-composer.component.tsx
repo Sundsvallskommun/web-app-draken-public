@@ -16,7 +16,7 @@ import {
   sendSms,
 } from '@casedata/services/casedata-message-service';
 import { getOwnerStakeholder } from '@casedata/services/casedata-stakeholder-service';
-import CommonNestedEmailArrayV2 from '@common/components/commonNestedEmailArrayV2';
+import CommonNestedEmailArrayV2, { NestedEmailFieldNames } from '@common/components/commonNestedEmailArrayV2';
 import CommonNestedPhoneArrayV2 from '@common/components/commonNestedPhoneArrayV2';
 import TextEditor from '@common/components/dynamic-text-editor';
 import FileUpload from '@common/components/file-upload/file-upload.component';
@@ -62,6 +62,8 @@ export interface CasedataMessageTabFormModel {
   messageTemplate?: string;
   emails: { value: string }[];
   newEmail: string;
+  ccEmails: { value: string }[];
+  newCcEmail: string;
   phoneNumbers: string[];
   newPhoneNumber: string;
   messageBody: string;
@@ -80,6 +82,8 @@ const defaultMessage: Partial<CasedataMessageTabFormModel> = {
   contactMeans: 'email' as const,
   emails: [] as { value: string }[],
   newEmail: '',
+  ccEmails: [] as { value: string }[],
+  newCcEmail: '',
   phoneNumbers: [] as string[],
   newPhoneNumber: '',
   messageBody: '',
@@ -110,6 +114,16 @@ let formSchema = yup
             })
           )
           .min(1, 'Ange minst en E-postadress'),
+      otherwise: (schema) => schema,
+    }),
+    ccEmails: yup.array().when('contactMeans', {
+      is: (val: string) => val === 'email',
+      then: (schema) =>
+        schema.of(
+          yup.object().shape({
+            value: emailSchema(),
+          })
+        ),
       otherwise: (schema) => schema,
     }),
     phoneNumbers: yup.array().when('contactMeans', {
@@ -144,6 +158,14 @@ let formSchema = yup
     addNew: yup.mixed(),
   })
   .required();
+
+const ccEmailFieldNames: NestedEmailFieldNames = {
+  emails: 'ccEmails',
+  newEmail: 'newCcEmail',
+  existingEmail: 'existingCcEmail',
+};
+
+const ccCountLabel = (count: number) => `Ditt meddelande har ${count} ${count === 1 ? 'kopia' : 'kopior'}`;
 
 export const MessageComposer: FC<{
   message?: MessageNode;
@@ -233,6 +255,7 @@ export const MessageComposer: FC<{
       setValue('messageBody', defaultBody, { shouldDirty: false });
       setValue('messageBodyPlaintext', defaultBody, { shouldDirty: false });
       setValue('emails', [], { shouldDirty: false });
+      setValue('ccEmails', [], { shouldDirty: false });
       removeNewAttachment();
       remove();
       props.closeHandler();
@@ -664,6 +687,7 @@ export const MessageComposer: FC<{
           ) : null}
           {contactMeans === 'email' ? (
             <>
+              <strong className="text-md">Till</strong>
               <FormControl id="messageEmail" className="w-full">
                 <CommonNestedEmailArrayV2
                   errand={errand!}
@@ -679,20 +703,31 @@ export const MessageComposer: FC<{
                   <FormErrorMessage>{errors?.emails?.message}</FormErrorMessage>
                 </div>
               ) : null}
-            </>
-          ) : contactMeans === 'sms' ? (
-            <>
-              <FormControl id="phoneNumbers" className="w-full mb-16">
-                <CommonNestedPhoneArrayV2
+
+              <strong className="text-md pt-16">Kopia</strong>
+              <FormControl id="messageCcEmail" className="w-full">
+                <CommonNestedEmailArrayV2
+                  errand={errand!}
                   disabled={errand ? isMessagesLocked(errand) : false}
-                  data-cy="newPhoneNumber"
-                  required
-                  error={!!formState.errors.phoneNumbers}
-                  key={`nested-phone-array`}
-                  {...{ control, register, errors, watch, setValue, trigger }}
+                  fieldNames={ccEmailFieldNames}
+                  dataCyPrefix="cc-"
+                  countLabel={ccCountLabel}
+                  key={`nested-cc-email-array`}
+                  {...{ control, register, errors, watch, setValue, trigger, reset, getValues }}
                 />
               </FormControl>
             </>
+          ) : contactMeans === 'sms' ? (
+            <FormControl id="phoneNumbers" className="w-full mb-16">
+              <CommonNestedPhoneArrayV2
+                disabled={errand ? isMessagesLocked(errand) : false}
+                data-cy="newPhoneNumber"
+                required
+                error={!!formState.errors.phoneNumbers}
+                key={`nested-phone-array`}
+                {...{ control, register, errors, watch, setValue, trigger }}
+              />
+            </FormControl>
           ) : null}
 
           {contactMeans === 'email' ||

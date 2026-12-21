@@ -9,6 +9,20 @@ import { useFieldArray } from 'react-hook-form';
 
 type size = 'sm' | 'md' | 'lg';
 
+export interface NestedEmailFieldNames {
+  emails: string;
+  newEmail: string;
+  existingEmail: string;
+}
+
+const defaultFieldNames: NestedEmailFieldNames = {
+  emails: 'emails',
+  newEmail: 'newEmail',
+  existingEmail: 'existingEmail',
+};
+
+const defaultCountLabel = (count: number) => `Ditt meddelande har ${count} mottagare`;
+
 interface CommonNestedEmailArrayV2Props {
   errand: any;
   register: any;
@@ -21,6 +35,9 @@ interface CommonNestedEmailArrayV2Props {
   error?: boolean;
   addingStakeholder?: boolean;
   size?: string;
+  fieldNames?: NestedEmailFieldNames;
+  dataCyPrefix?: string;
+  countLabel?: (count: number) => string;
   [key: string]: any;
 }
 
@@ -36,12 +53,18 @@ const CommonNestedEmailArrayV2 = ({
   error = false,
   addingStakeholder = false,
   size = 'sm',
+  fieldNames = defaultFieldNames,
+  dataCyPrefix = '',
+  countLabel = defaultCountLabel,
 }: CommonNestedEmailArrayV2Props) => {
-  const { emails, existingEmail, newEmail } = watch();
+  const formValues = watch();
+  const emails = formValues[fieldNames.emails];
+  const existingEmail = formValues[fieldNames.existingEmail];
+  const newEmail = formValues[fieldNames.newEmail];
   const supportMetadata = useMetadataStore((s) => s.supportMetadata);
   const { fields, remove, append } = useFieldArray<{ emails: { value: string }[] }>({
     control,
-    name: 'emails',
+    name: fieldNames.emails as 'emails',
   });
 
   const [listedEmails, setListedEmails] = useState<{ email: string; role: string[] }[]>([]);
@@ -83,15 +106,15 @@ const CommonNestedEmailArrayV2 = ({
   }, [errand?.stakeholders]);
 
   return (
-    <FormControl id={'emails'} className="w-full" size={size as size}>
+    <FormControl id={fieldNames.emails} className="w-full" size={size as size}>
       {!addingStakeholder ? (
         <>
           <FormLabel>Lägg till befintlig e-postadress</FormLabel>
           <div className="flex gap-16 mb-16">
             <Select
-              data-cy="existing-email-addresses"
+              data-cy={`${dataCyPrefix}existing-email-addresses`}
               className="w-full"
-              {...register('existingEmail')}
+              {...register(fieldNames.existingEmail)}
               placeholder="Välj mottagare"
             >
               <Select.Option value="">Välj mottagare</Select.Option>
@@ -105,7 +128,7 @@ const CommonNestedEmailArrayV2 = ({
             </Select>
             <Button
               type="button"
-              data-cy={`add-email-button`}
+              data-cy={`${dataCyPrefix}add-email-button`}
               variant="tertiary"
               size={size as size}
               onClick={() => {
@@ -124,15 +147,15 @@ const CommonNestedEmailArrayV2 = ({
       <FormLabel>Lägg till ny e-postadress{required ? <span aria-hidden="true">*</span> : null}</FormLabel>
       <div className="w-full flex gap-16 mb-8">
         <Input
-          data-cy={`new-email-input`}
+          data-cy={`${dataCyPrefix}new-email-input`}
           placeholder="Ange e-postadress"
-          {...register('newEmail', { onChange: () => setShowNewEmailError(false) })}
+          {...register(fieldNames.newEmail, { onChange: () => setShowNewEmailError(false) })}
           className={cx(error || showNewEmailError ? 'border-error' : null, `w-full`)}
         />
 
         <Button
           type="button"
-          data-cy={`add-new-email-button`}
+          data-cy={`${dataCyPrefix}add-new-email-button`}
           variant="tertiary"
           size={size as size}
           onClick={() => {
@@ -141,7 +164,7 @@ const CommonNestedEmailArrayV2 = ({
               return;
             }
             append({ value: newEmail.trim() });
-            setValue('newEmail', '');
+            setValue(fieldNames.newEmail, '');
             trigger();
           }}
           className="rounded-button"
@@ -151,20 +174,20 @@ const CommonNestedEmailArrayV2 = ({
         </Button>
       </div>
       {showNewEmailError && (
-        <FormErrorMessage data-cy="new-email-error" className="text-error">
+        <FormErrorMessage data-cy={`${dataCyPrefix}new-email-error`} className="text-error">
           {invalidEmailMessage}
         </FormErrorMessage>
       )}
       {fields?.length > 0 ? (
         <>
-          {!addingStakeholder && <strong>Ditt meddelande har {emails?.length} mottagare</strong>}
+          {!addingStakeholder && <strong>{countLabel(emails?.length)}</strong>}
           <div className="flex items-center w-full flex-wrap justify-start gap-md">
             {fields?.map((field, index) => {
               return (
                 <div key={`chip-${index}`}>
                   <span className="sr-only">Tillagd epostadress</span>
                   <Chip
-                    data-cy={`email-tag-${index}`}
+                    data-cy={`${dataCyPrefix}email-tag-${index}`}
                     aria-label={`Tillagd epostadress ${field}. Klicka för att ta bort.`}
                     key={`-${field}-tag`}
                     onClick={() => {
