@@ -29,6 +29,7 @@ import {
 } from '@supportmanagement/services/support-decision-scope-service';
 import {
   ACTION_ERRAND_PERMIT_TYPE,
+  decisionClosesAnInspection,
   getSupportDecisions,
   isSupportDecisionDraft,
   SUPPORT_DECISION_ROLE_KEYS,
@@ -49,7 +50,7 @@ import { FC, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DecisionCard } from './decision-card.component';
-import { DecisionFields } from './decision-fields.component';
+import { DecisionFields, DecisionOutcomeField } from './decision-fields.component';
 import { decisionPermit } from './decision-permit';
 import { decisionPrefillOf } from './decision-prefill';
 import { DecisionBeveragesField, DecisionServingHoursFields } from './decision-scope-fields.component';
@@ -88,9 +89,11 @@ export const SupportErrandDecisionTab: FC<{
     () => supportDecisionOutcomesOf(supportMetadata?.decisionOutcomes ?? [], permit.type, permit.processKey),
     [supportMetadata?.decisionOutcomes, permit.type, permit.processKey]
   );
+  // A tillsyn is closed rather than decided: no basis, no document and none of the fields a permit asks for.
+  const closesAnInspection = decisionClosesAnInspection(permit.type);
   // An action errand decides on a permit already granted and assigns no restaurant number, so there is nothing for
   // the handler to pick: its decision states the premises of the permit it answers, read from that errand.
-  const assignsARestaurantNumber = permit.type !== ACTION_ERRAND_PERMIT_TYPE;
+  const assignsARestaurantNumber = permit.type !== ACTION_ERRAND_PERMIT_TYPE && !closesAnInspection;
   const handlesPremises =
     appConfig.features.useLicensedBusiness && hasServingPremises(supportErrand) && assignsARestaurantNumber;
 
@@ -228,7 +231,7 @@ export const SupportErrandDecisionTab: FC<{
 
   return (
     <div className="pt-xl pb-16 px-40 flex flex-col gap-24">
-      {supportErrand ? (
+      {supportErrand && !closesAnInspection ? (
         <>
           <SupportErrandDecisionBasis
             supportErrand={supportErrand}
@@ -279,8 +282,12 @@ export const SupportErrandDecisionTab: FC<{
         <h2 className="text-h2-md mb-8">{t('common:decision.heading')}</h2>
         {!isLoading && !error && editable ? (
           <>
-            <p className="m-0 text-dark-secondary">{t('common:decision.intro')}</p>
-            <p className="m-0 text-dark-secondary">{t('common:decision.required_hint')}</p>
+            <p className="m-0 text-dark-secondary">
+              {t(closesAnInspection ? 'common:decision.inspection.action_errand' : 'common:decision.intro')}
+            </p>
+            <p className="m-0 text-dark-secondary">
+              {t(closesAnInspection ? 'common:decision.inspection.my_pages' : 'common:decision.required_hint')}
+            </p>
           </>
         ) : null}
       </div>
@@ -300,17 +307,21 @@ export const SupportErrandDecisionTab: FC<{
 
       {!isLoading && !error && editable ? (
         <div className="flex flex-col gap-16">
-          <DecisionFields
-            form={form}
-            outcomes={outcomes}
-            printed={!!permit.certificate}
-            clausesRequired={decisionRequiresClauses(permit.type, form.values.outcome)}
-            permitType={permit.type}
-            disabled={!canEdit}
-            caseNumberFromErrand={requiresExternalCaseRegistrationNumber(supportErrand?.parameters)}
-          />
+          {closesAnInspection ? (
+            <DecisionOutcomeField form={form} outcomes={outcomes} disabled={!canEdit} />
+          ) : (
+            <DecisionFields
+              form={form}
+              outcomes={outcomes}
+              printed={!!permit.certificate}
+              clausesRequired={decisionRequiresClauses(permit.type, form.values.outcome)}
+              permitType={permit.type}
+              disabled={!canEdit}
+              caseNumberFromErrand={requiresExternalCaseRegistrationNumber(supportErrand?.parameters)}
+            />
+          )}
 
-          {supportErrand ? (
+          {supportErrand && !closesAnInspection ? (
             <TemplatePdfPreview
               watermarked
               title={t('common:decision.preview')}

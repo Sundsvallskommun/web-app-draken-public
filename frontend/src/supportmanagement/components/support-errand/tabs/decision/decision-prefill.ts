@@ -2,9 +2,13 @@ import type { DecisionOutcome } from '@common/data-contracts/supportmanagement/d
 import type { DecisionOrigin } from '@supportmanagement/services/support-decision-parameters-service';
 import {
   ACTION_ERRAND_PERMIT_TYPE,
+  decisionClosesAnInspection,
+  INSPECTION_CLOSED,
+  INSPECTION_CLOSED_WITH_DEFICIENCIES,
   outcomeWithoutConditions,
   selectableSupportDecisionOutcomes,
 } from '@supportmanagement/services/support-decision-service';
+import { inspectionProtocolSummary } from '@supportmanagement/services/support-inspection-protocol-service';
 import { typedLinesOf } from '@supportmanagement/services/support-investigation-basis-service';
 import { sectionKeyOf } from '@supportmanagement/services/support-investigation-sections';
 import type { SupportInvestigation } from '@supportmanagement/services/support-investigation-service';
@@ -49,6 +53,25 @@ const recommendedOutcome = (
   return offered ? recommendation : '';
 };
 
+/** The two the protocol summarizes the visit with, and the two the tillsyn is closed with, are the same two. */
+const INSPECTION_OUTCOME_OF_SUMMARY: Record<string, string> = {
+  approved: INSPECTION_CLOSED,
+  actionRequired: INSPECTION_CLOSED_WITH_DEFICIENCIES,
+};
+
+/** How the protocol summarized the visit, offered as the way the tillsyn is closed; the handler decides it. */
+const inspectionOutcomeOfTheProtocol = (investigation: SupportInvestigation | undefined): string =>
+  INSPECTION_OUTCOME_OF_SUMMARY[inspectionProtocolSummary(investigation) ?? ''] ?? '';
+
+const prefilledOutcome = (
+  investigation: SupportInvestigation | undefined,
+  outcomes: DecisionOutcome[],
+  permitType: string
+): string =>
+  decisionClosesAnInspection(permitType)
+    ? inspectionOutcomeOfTheProtocol(investigation)
+    : recommendedOutcome(investigation, outcomes, permitType);
+
 /**
  * What a decision not yet saved starts from: the investigation it rests on, and the permit the inspection names
  * through its relation. An inspection registered by hand names none, and then the handler fills the permit in.
@@ -60,7 +83,7 @@ export const decisionPrefillOf = (
   permitType: string
 ): DecisionPrefill => ({
   ...NO_DECISION_PREFILL,
-  outcome: recommendedOutcome(investigation, outcomes, permitType),
+  outcome: prefilledOutcome(investigation, outcomes, permitType),
   clauses: typedLinesOf(investigation?.summary).join(NEW_LINE),
   justificationDeficiencies: examinationText(investigation, SECTION_OF_PARAGRAPH.justificationDeficiencies),
   justificationStatement: examinationText(investigation, SECTION_OF_PARAGRAPH.justificationStatement),

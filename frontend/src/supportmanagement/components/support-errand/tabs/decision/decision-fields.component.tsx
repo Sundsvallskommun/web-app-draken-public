@@ -39,6 +39,38 @@ const WrittenField: FC<{
   </DecisionCard>
 );
 
+/** What the errand was decided with, the one field every decision has. */
+export const DecisionOutcomeField: FC<{
+  form: DecisionForm;
+  outcomes: DecisionOutcome[];
+  disabled: boolean;
+}> = ({ form, outcomes, disabled }) => {
+  const { t } = useTranslation();
+
+  return (
+    <DecisionCard>
+      <DecisionField id="decision-outcome" label={t('common:decision.outcome')} required>
+        <Select
+          className="w-full max-w-[28rem]"
+          value={form.values.outcome}
+          onChange={(event) => form.set('outcome', event.target.value)}
+          disabled={disabled}
+          data-cy="decision-outcome"
+        >
+          <Select.Option value="" disabled>
+            {t('common:decision.outcome_placeholder')}
+          </Select.Option>
+          {selectableSupportDecisionOutcomes(outcomes).map((option) => (
+            <Select.Option key={option.name} value={option.name}>
+              {option.displayName || option.name}
+            </Select.Option>
+          ))}
+        </Select>
+      </DecisionField>
+    </DecisionCard>
+  );
+};
+
 /** The decision as the handler writes it, one card per group of fields. */
 export const DecisionFields: FC<{
   form: DecisionForm;
@@ -58,26 +90,7 @@ export const DecisionFields: FC<{
 
   return (
     <>
-      <DecisionCard>
-        <DecisionField id="decision-outcome" label={t('common:decision.outcome')} required>
-          <Select
-            className="w-full max-w-[28rem]"
-            value={values.outcome}
-            onChange={(event) => set('outcome', event.target.value)}
-            disabled={disabled}
-            data-cy="decision-outcome"
-          >
-            <Select.Option value="" disabled>
-              {t('common:decision.outcome_placeholder')}
-            </Select.Option>
-            {selectableSupportDecisionOutcomes(outcomes).map((option) => (
-              <Select.Option key={option.name} value={option.name}>
-                {option.displayName || option.name}
-              </Select.Option>
-            ))}
-          </Select>
-        </DecisionField>
-      </DecisionCard>
+      <DecisionOutcomeField form={form} outcomes={outcomes} disabled={disabled} />
 
       <DecisionCard>
         <DecisionField

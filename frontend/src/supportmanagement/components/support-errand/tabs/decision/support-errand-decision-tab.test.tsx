@@ -812,3 +812,39 @@ test('an outcome taken from the investigation is reported as unsaved, so the ste
   await expect(saveTheTab()).resolves.toBe(true);
   expect(createSupportDecision).toHaveBeenCalled();
 });
+
+const INSPECTION_LABELS = [
+  { classification: 'CATEGORY', resourceName: 'INSPECTION' },
+  { classification: 'TYPE', resourceName: 'INTERNAL_INSPECTION', displayName: 'Inre tillsyn' },
+];
+
+const inspectionErrand = (): SupportErrand =>
+  ({
+    ...errand,
+    labels: INSPECTION_LABELS,
+    process: { processKey: 'internal-inspection', currentActivityId: 'decision_phase' },
+  } as unknown as SupportErrand);
+
+test('a tillsyn is closed with one of two outcomes, and is asked for nothing a permit needs', async () => {
+  everyOutcomeIsRegistered();
+  useMetadataStore.setState({
+    supportMetadata: {
+      namespace: 'AOT',
+      decisionOutcomes: [
+        { name: 'INSPECTION_CLOSED', displayName: 'Tillsynen avslutas utan vidare åtgärd' },
+        { name: 'INSPECTION_CLOSED_WITH_DEFICIENCIES', displayName: 'Tillsynen avslutas med brister' },
+      ],
+    } as SupportMetadata,
+  });
+  useSupportStore.setState({ supportErrand: inspectionErrand() });
+  render(<SupportErrandDecisionTab setUnsaved={vi.fn()} setHasContent={vi.fn()} writable />);
+  await waitFor(() => expect(select('outcome')).toBeTruthy());
+
+  expect(offeredOutcomes()).toEqual(['INSPECTION_CLOSED', 'INSPECTION_CLOSED_WITH_DEFICIENCIES']);
+  expect(input('clauses')).toBeNull();
+  expect(input('justification')).toBeNull();
+  expect(input('valid-from')).toBeNull();
+  expect(input('delegation')).toBeNull();
+  expect(select('role')).toBeNull();
+  expect(document.querySelector('[data-cy="decision-basis"]')).toBeNull();
+});

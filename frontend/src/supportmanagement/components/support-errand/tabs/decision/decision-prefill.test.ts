@@ -87,3 +87,23 @@ test('the permit of the inspection follows where its relation names one', () => 
     permitCaseNumber: 'AOT-26110158',
   });
 });
+
+const INSPECTION_PERMIT_TYPE = 'TILLSYN';
+
+const protocolOf = (summary: string): SupportInvestigation =>
+  ({
+    id: 'investigation-1',
+    type: 'internal_inspection',
+    sections: [],
+    jsonParameters: [{ key: 'aot_internal_inspection_protocol', schemaId: 'x', value: { summary } }],
+  } as unknown as SupportInvestigation);
+
+test('a tillsyn starts from the way the protocol summarized the visit, and nothing else', () => {
+  const prefillOf = (summary: string) =>
+    decisionPrefillOf(protocolOf(summary), undefined, OUTCOMES, INSPECTION_PERMIT_TYPE).outcome;
+
+  expect(prefillOf('approved')).toBe('INSPECTION_CLOSED');
+  expect(prefillOf('actionRequired')).toBe('INSPECTION_CLOSED_WITH_DEFICIENCIES');
+  expect(prefillOf('revisit')).toBe('');
+  expect(decisionPrefillOf(undefined, undefined, OUTCOMES, INSPECTION_PERMIT_TYPE).outcome).toBe('');
+});
