@@ -266,24 +266,18 @@ test('a result marks the tab unsaved, and the save patches only the measures tha
 const summaryOption = (value: string) =>
   document.querySelector<HTMLInputElement>(`[data-cy="protocol-summary-${value}"]`);
 
-const explanationOf = (value: string) =>
-  document.querySelector(`[data-cy="protocol-summary-${value}-unavailable"]`)?.textContent;
-
-test('a summary the process has no step for cannot be chosen, and says why at the option', async () => {
+test('the summary offers the two ways a tillsyn is closed, the same two the decision has', async () => {
   mount();
   await screen.findByDisplayValue('Ålderskontroll');
 
   expect(summaryOption('approved')?.disabled).toBe(false);
   expect(summaryOption('actionRequired')?.disabled).toBe(false);
-  expect(explanationOf('approved')).toBeUndefined();
-
-  expect(summaryOption('revisit')?.disabled).toBe(true);
-  expect(summaryOption('investigation')?.disabled).toBe(true);
-  expect(explanationOf('revisit')).toContain('Saknar processteg');
-  expect(explanationOf('investigation')).toContain('dokumenteras manuellt');
+  // The summaries that led nowhere in the process are gone.
+  expect(summaryOption('revisit')).toBeNull();
+  expect(summaryOption('investigation')).toBeNull();
 });
 
-test('a summary already saved is shown as it stands, explanation and all, rather than silently dropped', async () => {
+test('a summary saved before the options were cut is simply not shown as chosen', async () => {
   vi.mocked(getSupportInvestigation).mockResolvedValue({
     ...investigation,
     jsonParameters: [
@@ -297,10 +291,8 @@ test('a summary already saved is shown as it stands, explanation and all, rather
   mount();
   await screen.findByDisplayValue('Ålderskontroll');
 
-  expect(summaryOption('revisit')?.checked).toBe(true);
-  // What is already chosen stays choosable, so the handler can change it rather than being locked out.
-  expect(summaryOption('revisit')?.disabled).toBe(false);
-  expect(explanationOf('revisit')).toContain('kan inte avslutas');
+  expect(summaryOption('approved')?.checked).toBe(false);
+  expect(summaryOption('actionRequired')?.checked).toBe(false);
 });
 
 test('the action points are listed in their own accordion and written as EXTERNAL measures by the same save', async () => {
