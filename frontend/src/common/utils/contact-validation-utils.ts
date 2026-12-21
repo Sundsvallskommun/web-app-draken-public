@@ -26,4 +26,6 @@ export const phoneNumberSchema = () =>
 
 export const emailSchema = () => yup.string().trim().email(invalidEmailMessage);
 
-export const isValidEmail = (email: string): boolean => emailSchema().isValidSync(email);
+// yup's email() accepts an empty string (required() is what rejects it), and trim() empties a value of only spaces,
+// so a blank value is rejected here: an address someone clicks Add on is never empty
+export const isValidEmail = (email: string): boolean => Boolean(email?.trim()) && emailSchema().isValidSync(email);

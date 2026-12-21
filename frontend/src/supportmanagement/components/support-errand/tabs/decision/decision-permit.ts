@@ -11,6 +11,8 @@ export interface DecisionPermit {
   serving: boolean;
   /** The most specific type label of the errand, e.g. TASTING. */
   errandType: string | undefined;
+  /** The process the errand runs, which decides what outcomes it may be decided with. */
+  processKey: string | undefined;
 }
 
 const SERVING = 'SERVERINGSTILLSTAND';
@@ -25,5 +27,6 @@ export const decisionPermit = (errand: SupportErrand | undefined): DecisionPermi
     certificate: certificateTemplate(type),
     serving: type === SERVING,
     errandType: typeLabel?.resourceName,
+    processKey: errand?.process?.processKey,
   };
 };

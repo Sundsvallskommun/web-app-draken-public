@@ -246,6 +246,12 @@ test.describe('Message tab', () => {
     await page.locator('[data-cy="add-new-email-button"]').first().click();
     await expect(page.locator('[data-cy="new-email-error"]').getByText('E-postadress har fel format')).toBeVisible();
     await expect(page.locator('[data-cy^="email-tag-"]')).toHaveCount(0);
+    // Only spaces is not an address and must not add an empty chip
+    await page.locator('[data-cy="new-email-input"]').first().fill('   ');
+    await expect(page.locator('[data-cy="new-email-error"]')).not.toBeVisible();
+    await page.locator('[data-cy="add-new-email-button"]').first().click();
+    await expect(page.locator('[data-cy="new-email-error"]').getByText('E-postadress har fel format')).toBeVisible();
+    await expect(page.locator('[data-cy^="email-tag-"]')).toHaveCount(0);
     await page.locator('[data-cy="new-email-input"]').first().clear();
     await expect(page.locator('[data-cy="new-email-error"]')).not.toBeVisible();
     await page.locator('[data-cy="new-email-input"]').first().fill(mockEnv.mockEmail);

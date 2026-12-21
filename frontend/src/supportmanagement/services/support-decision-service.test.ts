@@ -8,10 +8,11 @@ import {
   supportDecisionPermitType,
 } from './support-decision-service';
 
-/** The nine outcomes registered for AOT, in the order the metadata has them. */
+/** The ten outcomes registered for AOT, in the order the metadata has them. */
 const REGISTERED: DecisionOutcome[] = [
   { name: 'APPROVAL', displayName: 'Bifall' },
   { name: 'APPROVAL_WITH_CONDITIONS', displayName: 'Bifall med villkor' },
+  { name: 'PARTIAL_APPROVAL', displayName: 'Delavslag' },
   { name: 'REJECTED', displayName: 'Avslag' },
   { name: 'INADMISSIBLE', displayName: 'Ärendet avvisas' },
   { name: 'DISMISSED', displayName: 'Ärendet avskrivs' },
@@ -40,6 +41,43 @@ test('an application is decided by the five it always was, conditions included',
   ]);
   expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'TOBAKSFORSALJNING'))).toHaveLength(5);
   expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'TILLSYN'))).toHaveLength(5);
+});
+
+test('a new serving permit, and an addition to one, may be granted in part', () => {
+  expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'SERVERINGSTILLSTAND', 'alcohol-serving'))).toEqual([
+    'APPROVAL',
+    'APPROVAL_WITH_CONDITIONS',
+    'PARTIAL_APPROVAL',
+    'REJECTED',
+    'INADMISSIBLE',
+    'DISMISSED',
+  ]);
+  expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'SERVERINGSTILLSTAND', 'alcohol-serving-addition'))).toContain(
+    'PARTIAL_APPROVAL'
+  );
+});
+
+test('no other process takes a partial approval, since the engine cannot be handed one it has no branch for', () => {
+  expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'SERVERINGSTILLSTAND', 'alcohol-serving-change'))).not.toContain(
+    'PARTIAL_APPROVAL'
+  );
+  expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'TOBAKSFORSALJNING', 'tobacco-sales'))).not.toContain(
+    'PARTIAL_APPROVAL'
+  );
+  expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'ATGARD', 'action-errand'))).not.toContain('PARTIAL_APPROVAL');
+  expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'SERVERINGSTILLSTAND'))).not.toContain('PARTIAL_APPROVAL');
+});
+
+test('the handler picks a partial approval outright, since it is no variant of the approval', () => {
+  const offered = supportDecisionOutcomesOf(REGISTERED, 'SERVERINGSTILLSTAND', 'alcohol-serving');
+
+  expect(namesOf(selectableSupportDecisionOutcomes(offered))).toEqual([
+    'APPROVAL',
+    'PARTIAL_APPROVAL',
+    'REJECTED',
+    'INADMISSIBLE',
+    'DISMISSED',
+  ]);
 });
 
 test('the conditions variant is still found for an application, so att-satser carry the outcome', () => {

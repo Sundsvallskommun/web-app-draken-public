@@ -110,7 +110,7 @@ export const useDecisionSave = ({
   const setDecisionDocumentFiler = useSupportStore((s) => s.setDecisionDocumentFiler);
   const supportAttachments = useSupportStore((s) => s.supportAttachments);
   const registeredOutcomes = useMetadataStore((s) => s.supportMetadata)?.decisionOutcomes ?? [];
-  const outcomes = supportDecisionOutcomesOf(registeredOutcomes, permit.type);
+  const outcomes = supportDecisionOutcomesOf(registeredOutcomes, permit.type, permit.processKey);
   const user = useUserStore((s) => s.user);
   const toastMessage = useSnackbar();
   // Survives a failed JSON write, so that saving again updates the new decision instead of creating another.

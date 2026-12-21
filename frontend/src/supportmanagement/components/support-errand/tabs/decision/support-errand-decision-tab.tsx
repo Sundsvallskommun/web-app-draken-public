@@ -85,8 +85,8 @@ export const SupportErrandDecisionTab: FC<{
 
   const permit = useMemo(() => decisionPermit(supportErrand), [supportErrand]);
   const outcomes = useMemo(
-    () => supportDecisionOutcomesOf(supportMetadata?.decisionOutcomes ?? [], permit.type),
-    [supportMetadata?.decisionOutcomes, permit.type]
+    () => supportDecisionOutcomesOf(supportMetadata?.decisionOutcomes ?? [], permit.type, permit.processKey),
+    [supportMetadata?.decisionOutcomes, permit.type, permit.processKey]
   );
   // An action errand decides on a permit already granted and assigns no restaurant number, so there is nothing for
   // the handler to pick: its decision states the premises of the permit it answers, read from that errand.
