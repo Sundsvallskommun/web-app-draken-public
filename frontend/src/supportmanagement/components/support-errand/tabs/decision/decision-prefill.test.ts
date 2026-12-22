@@ -98,12 +98,22 @@ const protocolOf = (summary: string): SupportInvestigation =>
     jsonParameters: [{ key: 'aot_internal_inspection_protocol', schemaId: 'x', value: { summary } }],
   } as unknown as SupportInvestigation);
 
+const INSPECTION_OUTCOMES: DecisionOutcome[] = [
+  { name: 'INSPECTION_CLOSED', displayName: 'Tillsynen avslutas utan vidare åtgärd' },
+  { name: 'INSPECTION_CLOSED_WITH_DEFICIENCIES', displayName: 'Tillsynen avslutas med brister' },
+];
+
 test('a tillsyn starts from the way the protocol summarized the visit, and nothing else', () => {
   const prefillOf = (summary: string) =>
-    decisionPrefillOf(protocolOf(summary), undefined, OUTCOMES, INSPECTION_PERMIT_TYPE).outcome;
+    decisionPrefillOf(protocolOf(summary), undefined, INSPECTION_OUTCOMES, INSPECTION_PERMIT_TYPE).outcome;
 
   expect(prefillOf('approved')).toBe('INSPECTION_CLOSED');
   expect(prefillOf('actionRequired')).toBe('INSPECTION_CLOSED_WITH_DEFICIENCIES');
   expect(prefillOf('revisit')).toBe('');
-  expect(decisionPrefillOf(undefined, undefined, OUTCOMES, INSPECTION_PERMIT_TYPE).outcome).toBe('');
+  expect(decisionPrefillOf(undefined, undefined, INSPECTION_OUTCOMES, INSPECTION_PERMIT_TYPE).outcome).toBe('');
+});
+
+test('a tillsyn whose outcomes the namespace has yet to register leaves the decision empty', () => {
+  expect(decisionPrefillOf(protocolOf('actionRequired'), undefined, [], INSPECTION_PERMIT_TYPE).outcome).toBe('');
+  expect(decisionPrefillOf(protocolOf('actionRequired'), undefined, OUTCOMES, INSPECTION_PERMIT_TYPE).outcome).toBe('');
 });

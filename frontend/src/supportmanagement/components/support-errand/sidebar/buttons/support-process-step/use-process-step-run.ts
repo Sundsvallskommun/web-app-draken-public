@@ -121,6 +121,12 @@ export const useProcessStepRun = ({
   const processAsItStands = async (): Promise<ErrandProcess | undefined> =>
     (await getSupportErrandProcessState(errandId, municipalityId).catch(() => undefined))?.process ?? process;
 
+  /** The outcome the tillsyn is closed with: the draft about to be concluded, or the decision already carrying one. */
+  const outcomeThatClosesTheInspection = (decisions: Decision[] | undefined): string | undefined => {
+    const decided = (decisions ?? []).filter((decision) => !!decision.outcome);
+    return (decided.find(isSupportDecisionDraft) ?? decided[0])?.outcome;
+  };
+
   /** The gate the step is left by, and the inspection outcome it was read from where the step has one. */
   const gateToLeaveTheStep = async (
     action: ProcessAction,
@@ -131,7 +137,7 @@ export const useProcessStepRun = ({
     current ??= await processAsItStands();
     const outcome =
       step === SupportProcessStep.DECISION && isSupportInspectionProcess(current)
-        ? decisionsInHand?.[0]?.outcome
+        ? outcomeThatClosesTheInspection(decisionsInHand)
         : undefined;
     return { gate: awaitedGateOfStep(current, step, outcome), outcome };
   };

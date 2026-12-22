@@ -39,6 +39,7 @@ vi.mock('@supportmanagement/services/support-decision-service', () => ({
   getSupportDecisions: vi.fn(),
   completeSupportDecision: vi.fn(),
   isSupportDecisionDraft: (decision: { decisionType?: string }) => decision.decisionType === 'PROPOSED',
+  decisionClosesAnInspection: (permitType: string) => permitType === 'TILLSYN',
   supportDecisionPermitType: () => 'SERVERINGSTILLSTAND',
   ACTION_ERRAND_PERMIT_TYPE: 'ATGARD',
   INSPECTION_CLOSED: 'INSPECTION_CLOSED',
@@ -325,6 +326,24 @@ test('an outcome the model has no gate for is told apart from no outcome at all'
   );
   expect(sendSupportProcessSignal).not.toHaveBeenCalled();
   expect(completeSupportDecision).not.toHaveBeenCalled();
+});
+
+test('the outcome is read from the decision that closes the step, not from an earlier one left without one', async () => {
+  anInspectionInDecision('INSPECTION_CLOSED');
+  vi.mocked(getSupportDecisions).mockResolvedValue([
+    { id: 'decision-0', decisionType: 'FINAL', jsonParameters: aDecision()[0].jsonParameters },
+    ...aDecision().map((decision) => ({ ...decision, outcome: 'INSPECTION_CLOSED_WITH_DEFICIENCIES' })),
+  ] as never);
+  vi.mocked(getSupportMeasures).mockResolvedValue([{ id: 'action-1', type: 'EXTERNAL', status: 'ACTIVE' }]);
+
+  renderButton();
+
+  const button = await theButton();
+  button.click();
+
+  await waitFor(() =>
+    expect(sendSupportProcessSignal).toHaveBeenCalledWith(ERRAND_ID, '2281', 'action_errand_requested')
+  );
 });
 
 test('an inspection the process has already moved on from concludes the draft instead of asking for an outcome', async () => {

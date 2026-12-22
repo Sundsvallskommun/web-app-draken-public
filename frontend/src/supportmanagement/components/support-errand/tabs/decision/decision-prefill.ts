@@ -36,6 +36,10 @@ const examinationText = (investigation: SupportInvestigation | undefined, sectio
   return typedLinesOf(section?.text).join(NEW_LINE);
 };
 
+/** An outcome the decision does not offer is no outcome: the handler is left to pick one that it does. */
+const offeredOutcome = (candidate: string, outcomes: DecisionOutcome[]): string =>
+  selectableSupportDecisionOutcomes(outcomes).some((outcome) => outcome.name === candidate) ? candidate : '';
+
 /**
  * The outcome the investigation recommends, on an action errand and only where the decision offers it as a choice.
  * An investigation recommending something the decision cannot be given leaves the choice to the handler instead of
@@ -45,13 +49,10 @@ const recommendedOutcome = (
   investigation: SupportInvestigation | undefined,
   outcomes: DecisionOutcome[],
   permitType: string
-): string => {
-  if (permitType !== ACTION_ERRAND_PERMIT_TYPE) return '';
-
-  const recommendation = outcomeWithoutConditions(investigation?.recommendation ?? '');
-  const offered = selectableSupportDecisionOutcomes(outcomes).some((outcome) => outcome.name === recommendation);
-  return offered ? recommendation : '';
-};
+): string =>
+  permitType === ACTION_ERRAND_PERMIT_TYPE
+    ? offeredOutcome(outcomeWithoutConditions(investigation?.recommendation ?? ''), outcomes)
+    : '';
 
 /** The two the protocol summarizes the visit with, and the two the tillsyn is closed with, are the same two. */
 const INSPECTION_OUTCOME_OF_SUMMARY: Record<string, string> = {
@@ -60,8 +61,11 @@ const INSPECTION_OUTCOME_OF_SUMMARY: Record<string, string> = {
 };
 
 /** How the protocol summarized the visit, offered as the way the tillsyn is closed; the handler decides it. */
-const inspectionOutcomeOfTheProtocol = (investigation: SupportInvestigation | undefined): string =>
-  INSPECTION_OUTCOME_OF_SUMMARY[inspectionProtocolSummary(investigation) ?? ''] ?? '';
+const inspectionOutcomeOfTheProtocol = (
+  investigation: SupportInvestigation | undefined,
+  outcomes: DecisionOutcome[]
+): string =>
+  offeredOutcome(INSPECTION_OUTCOME_OF_SUMMARY[inspectionProtocolSummary(investigation) ?? ''] ?? '', outcomes);
 
 const prefilledOutcome = (
   investigation: SupportInvestigation | undefined,
@@ -69,7 +73,7 @@ const prefilledOutcome = (
   permitType: string
 ): string =>
   decisionClosesAnInspection(permitType)
-    ? inspectionOutcomeOfTheProtocol(investigation)
+    ? inspectionOutcomeOfTheProtocol(investigation, outcomes)
     : recommendedOutcome(investigation, outcomes, permitType);
 
 /**

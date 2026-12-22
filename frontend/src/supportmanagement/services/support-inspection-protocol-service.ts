@@ -82,6 +82,13 @@ export const inspectionProtocolSummary = (investigation: SupportInvestigation | 
 
 const SUMMARY_KEY = 'summary';
 
+/** The summary a tillsyn closed with deficiencies is given, and the only one action points belong to. */
+export const SUMMARY_WITH_DEFICIENCIES = 'actionRequired';
+
+/** Action points are the measures the deficiencies call for, so no other summary asks for them. */
+export const inspectionProtocolAsksForActionPoints = (values: InspectionProtocolValues): boolean =>
+  values[SUMMARY_KEY] === SUMMARY_WITH_DEFICIENCIES;
+
 const summaryOptionsOf = (investigation: SupportInvestigation | undefined): ProtocolOption[] => {
   const template = inspectionProtocolTemplate(investigation?.type);
   const field = template && fieldsOf(template).find((candidate) => candidate.key === SUMMARY_KEY);
