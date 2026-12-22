@@ -825,8 +825,7 @@ const inspectionErrand = (): SupportErrand =>
     process: { processKey: 'internal-inspection', currentActivityId: 'decision_phase' },
   } as unknown as SupportErrand);
 
-test('a tillsyn is closed with one of two outcomes, and is asked for nothing a permit needs', async () => {
-  everyOutcomeIsRegistered();
+const theTwoInspectionOutcomesAreRegistered = () =>
   useMetadataStore.setState({
     supportMetadata: {
       namespace: 'AOT',
@@ -836,9 +835,16 @@ test('a tillsyn is closed with one of two outcomes, and is asked for nothing a p
       ],
     } as SupportMetadata,
   });
+
+const renderInspectionTab = async () => {
+  theTwoInspectionOutcomesAreRegistered();
   useSupportStore.setState({ supportErrand: inspectionErrand() });
   render(<SupportErrandDecisionTab setUnsaved={vi.fn()} setHasContent={vi.fn()} writable />);
   await waitFor(() => expect(select('outcome')).toBeTruthy());
+};
+
+test('a tillsyn is closed with one of two outcomes, and is asked for nothing a permit needs', async () => {
+  await renderInspectionTab();
 
   expect(offeredOutcomes()).toEqual(['INSPECTION_CLOSED', 'INSPECTION_CLOSED_WITH_DEFICIENCIES']);
   expect(input('clauses')).toBeNull();
@@ -847,4 +853,30 @@ test('a tillsyn is closed with one of two outcomes, and is asked for nothing a p
   expect(input('delegation')).toBeNull();
   expect(select('role')).toBeNull();
   expect(document.querySelector('[data-cy="decision-basis"]')).toBeNull();
+});
+
+test('what a tillsyn says about an action errand follows the outcome the handler picks', async () => {
+  await renderInspectionTab();
+
+  expect(document.body.textContent).toContain('common:decision.inspection.outcome_decides');
+
+  fireEvent.change(select('outcome'), { target: { value: 'INSPECTION_CLOSED_WITH_DEFICIENCIES' } });
+  expect(document.body.textContent).toContain('common:decision.inspection.action_errand');
+
+  fireEvent.change(select('outcome'), { target: { value: 'INSPECTION_CLOSED' } });
+  expect(document.body.textContent).toContain('common:decision.inspection.no_action_errand');
+});
+
+test('a tillsyn is saved by its outcome alone, with no permit JSON for a schema that would refuse it', async () => {
+  useSupportStore.setState({ activeTabKey: 'decision' });
+  await renderInspectionTab();
+
+  fireEvent.change(select('outcome'), { target: { value: 'INSPECTION_CLOSED_WITH_DEFICIENCIES' } });
+
+  await expect(saveTheTab()).resolves.toBe(true);
+
+  expect(vi.mocked(createSupportDecision).mock.calls[0][2]).toMatchObject({
+    outcome: 'INSPECTION_CLOSED_WITH_DEFICIENCIES',
+  });
+  expect(saveSupportDecisionJsonParameter).not.toHaveBeenCalled();
 });

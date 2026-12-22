@@ -660,7 +660,9 @@
       "investigation": "Utredningens bedömning och rekommendation visas här när de fyllts i under Utredning-fliken (vandel, ekonomisk skötsamhet, samlad bedömning och förslag till beslut)."
     },
     "inspection": {
-      "action_errand": "Om du har skapat åtgärder i utredningsfliken skapas ett åtgärdsärende med automatik.",
+      "outcome_decides": "Välj hur tillsynen avslutas. Valet styr om ett åtgärdsärende skapas.",
+      "no_action_errand": "Tillsynen avslutas utan åtgärdsärende. Åtgärdspunkter i utredningsfliken förs inte vidare.",
+      "action_errand": "Ett åtgärdsärende skapas av åtgärdspunkterna i utredningsfliken. Minst en åtgärdspunkt krävs för att tillsynen ska kunna avslutas.",
       "my_pages": "När du skickar beslutet får kunden ta del av protokollet via Mina sidor."
     },
     "awaits_outcome": "Beslutet sparas först när du har valt ett utfall. Det du skriver dessförinnan ligger kvar i formuläret, men inte på ärendet.",
@@ -955,11 +957,14 @@
     "template_change_text": "Kontrollpunkterna och de ifyllda uppgifterna för den nuvarande mallen ersätts med den nya mallens. Ändringen skrivs när du sparar ärendet.",
     "template_change_yes": "Byt mall",
     "template_change_no": "Avbryt",
+    "action_points_drop_title": "Ta bort åtgärdspunkterna?",
+    "action_points_drop_text": "Tillsynen avslutas inte längre med brister, så åtgärdspunkterna hör inte till protokollet. De tas bort när du sparar ärendet.",
+    "action_points_drop_yes": "Ta bort åtgärdspunkterna",
+    "action_points_drop_no": "Avbryt",
     "generate": "Skapa tillsynsprotokoll",
     "generating": "Skapar protokoll",
     "generated": "Tillsynsprotokollet är skapat och ligger under Bilagor.",
     "generate_failed": "Tillsynsprotokollet kunde inte skapas.",
-    "action_points": "Skapa åtgärdspunkter",
     "control_points": "Kontrollpunkter",
     "control_point": "Kontrollpunkt {{number}}",
     "control_point_placeholder": "Rubrik för kontrollpunkten",

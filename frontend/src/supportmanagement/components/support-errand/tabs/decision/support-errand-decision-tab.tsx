@@ -31,6 +31,8 @@ import {
   ACTION_ERRAND_PERMIT_TYPE,
   decisionClosesAnInspection,
   getSupportDecisions,
+  INSPECTION_CLOSED,
+  INSPECTION_CLOSED_WITH_DEFICIENCIES,
   isSupportDecisionDraft,
   SUPPORT_DECISION_ROLE_KEYS,
   type SupportDecision,
@@ -60,6 +62,14 @@ import { SupportErrandDecisionBasis } from './support-errand-decision-basis.comp
 import { useDecisionForm } from './use-decision-form';
 import { useDecisionSave } from './use-decision-save';
 import { usePremisesText } from './use-premises-text';
+
+const INSPECTION_INTRO_OF_OUTCOME: Record<string, string> = {
+  [INSPECTION_CLOSED]: 'common:decision.inspection.no_action_errand',
+  [INSPECTION_CLOSED_WITH_DEFICIENCIES]: 'common:decision.inspection.action_errand',
+};
+
+const inspectionIntroOf = (outcome: string | undefined): string =>
+  INSPECTION_INTRO_OF_OUTCOME[outcome ?? ''] ?? 'common:decision.inspection.outcome_decides';
 
 export const SupportErrandDecisionTab: FC<{
   setUnsaved: (unsaved: boolean) => void;
@@ -283,7 +293,7 @@ export const SupportErrandDecisionTab: FC<{
         {!isLoading && !error && editable ? (
           <>
             <p className="m-0 text-dark-secondary">
-              {t(closesAnInspection ? 'common:decision.inspection.action_errand' : 'common:decision.intro')}
+              {t(closesAnInspection ? inspectionIntroOf(form.values.outcome) : 'common:decision.intro')}
             </p>
             <p className="m-0 text-dark-secondary">
               {t(closesAnInspection ? 'common:decision.inspection.my_pages' : 'common:decision.required_hint')}
