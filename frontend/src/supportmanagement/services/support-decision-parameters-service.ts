@@ -1,4 +1,4 @@
-import { FLOOR_PLAN_PURPOSES } from './support-decision-basis-service';
+import { FINAL_DRAWING_PURPOSE } from './support-attachment-requirement-service';
 import type { DecisionPremisesToState } from './support-decision-premises-service';
 import {
   type DecisionScope,
@@ -61,7 +61,7 @@ export interface DecisionParameterInput {
   scope?: DecisionScope;
   /** The premises within which serving is allowed, as the handler wrote it. */
   servingAreaDescription?: string;
-  /** The errand's attachments; the drawings of the serving area are referenced by file name. */
+  /** The errand's attachments; the drawing the handler settled on is referenced by file name. */
   attachments?: { fileName: string; purpose?: { name?: string } }[];
   /** The day the permit is issued, as the handler set it on the decision. */
   executionDate?: string;
@@ -213,7 +213,7 @@ const addressOf = (street: string | undefined, zip: string | undefined, city: st
 
 const drawingReference = (attachments: DecisionParameterInput['attachments']): string | undefined =>
   attachments
-    ?.filter((attachment) => FLOOR_PLAN_PURPOSES.includes(attachment.purpose?.name ?? ''))
+    ?.filter((attachment) => attachment.purpose?.name === FINAL_DRAWING_PURPOSE)
     .map((attachment) => attachment.fileName)
     .join(', ') || undefined;
 
@@ -697,13 +697,7 @@ const PERMIT_INPUTS_OF_THE_HANDLER: Record<string, string[]> = {
 };
 
 const PERMIT_INPUTS_OF_THE_APPLICANT: Record<string, string[]> = {
-  SERVERINGSTILLSTAND: [
-    'premisesName',
-    'servingAreaSeats',
-    'servingAreaMaxPersons',
-    'servingHours',
-    'servingAreaDrawingReference',
-  ],
+  SERVERINGSTILLSTAND: ['premisesName', 'servingAreaSeats', 'servingAreaMaxPersons', 'servingHours'],
 };
 
 const PERMIT_INPUTS_OF_THE_DECISION: Record<string, string[]> = {
@@ -716,6 +710,7 @@ const PERMIT_INPUTS_OF_THE_DECISION: Record<string, string[]> = {
     'premisesPostalAddress',
     'premisesPhone',
     'servingAreaDescription',
+    'servingAreaDrawingReference',
   ],
   TOBAKSFORSALJNING: ['decisionText', 'validFrom', 'executionDate', 'information'],
 };

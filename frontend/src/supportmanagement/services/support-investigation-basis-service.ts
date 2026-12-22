@@ -19,13 +19,9 @@ import {
   inspectionErrandIdOf,
   type SupportActionErrandOrigin,
 } from './support-action-errand-service';
+import { FLOOR_PLAN_PURPOSES } from './support-attachment-requirement-service';
 import type { SupportAttachment } from './support-attachment-service';
-import {
-  FLOOR_PLAN_PURPOSES,
-  formChoiceLabel,
-  formMultiChoiceLabels,
-  getDecisionBasisForm,
-} from './support-decision-basis-service';
+import { formChoiceLabel, formMultiChoiceLabels, getDecisionBasisForm } from './support-decision-basis-service';
 import { premisesMunicipalityOf, type SupportErrand, type SupportStakeholderFormModel } from './support-errand-service';
 import {
   supportFinancingNotesOf,

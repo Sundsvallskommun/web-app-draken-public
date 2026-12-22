@@ -195,6 +195,16 @@ describe('attachmentPurposeOptions', () => {
     { name: 'WITHOUT_ID', displayName: 'Saknar id' },
   ];
 
+  const DRAWINGS: AttachmentPurpose[] = [
+    { id: 'id-floor-plan', name: 'FLOOR_PLAN', displayName: 'Planritning', sortOrder: 6 },
+    { id: 'id-serving-area', name: 'SERVING_AREA_DRAWING', displayName: 'Ritning över serveringsyta', sortOrder: 7 },
+    { id: 'id-kitchen', name: 'KITCHEN_FLOOR_PLAN', displayName: 'Planritning kök', sortOrder: 8 },
+  ];
+
+  const SERVING_AREA_SCHEMA = {
+    'x-attachments': [{ key: 'FLOOR_PLAN', label: 'Ritning över serveringsyta och område' }],
+  } as RJSFSchema;
+
   const labelsOf = (options: { label: string }[]) => options.map((option) => option.label);
 
   test('the errand type comes first, in the schema order and with the schema wording', () => {
@@ -239,5 +249,37 @@ describe('attachmentPurposeOptions', () => {
 
   test('no purposes at all gives no options', () => {
     expect(attachmentPurposeOptions(EVERY_LEVEL_SCHEMA, undefined, GROUP_LABELS)).toEqual([]);
+  });
+
+  test('the errand type is offered its own drawing and none of the other errand types drawings', () => {
+    const options = attachmentPurposeOptions(SERVING_AREA_SCHEMA, [...PURPOSES, ...DRAWINGS], GROUP_LABELS);
+
+    expect(options).toContainEqual({
+      id: 'id-floor-plan',
+      label: 'Ritning över serveringsyta och område',
+      group: GROUP_LABELS.errandType,
+    });
+    expect(labelsOf(options)).not.toContain('Ritning över serveringsyta');
+    expect(labelsOf(options)).not.toContain('Planritning kök');
+  });
+
+  test('an errand type that asks for no drawing is offered all of them, as before', () => {
+    const options = attachmentPurposeOptions(EVERY_LEVEL_SCHEMA, [...PURPOSES, ...DRAWINGS], GROUP_LABELS);
+
+    expect(labelsOf(options)).toContain('Planritning');
+    expect(labelsOf(options)).toContain('Ritning över serveringsyta');
+    expect(labelsOf(options)).toContain('Planritning kök');
+  });
+
+  test('the drawing the handler reworks is not one of the applicants, and stays offered', () => {
+    const final: AttachmentPurpose = {
+      id: 'id-final',
+      name: 'FINAL_DRAWING',
+      displayName: 'Slutgiltig ritning',
+      sortOrder: 1,
+    };
+    const options = attachmentPurposeOptions(SERVING_AREA_SCHEMA, [...PURPOSES, ...DRAWINGS, final], GROUP_LABELS);
+
+    expect(labelsOf(options)).toContain('Slutgiltig ritning');
   });
 });
