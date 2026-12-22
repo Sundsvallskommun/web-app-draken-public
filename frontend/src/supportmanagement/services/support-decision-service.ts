@@ -28,6 +28,14 @@ const PERMIT_TYPE_ATTRIBUTE = 'permitType';
 /** The permit type of an action errand, which decides sanctions rather than permits. */
 export const ACTION_ERRAND_PERMIT_TYPE = 'ATGARD';
 
+/** The permit type of a tillsyn, which decides no permit at all, only how the inspection is closed. */
+const INSPECTION_PERMIT_TYPE = 'TILLSYN';
+
+/**
+ * A tillsyn is closed rather than decided: the handler picks how it ended, and nothing else of the decision applies.
+ */
+export const decisionClosesAnInspection = (permitType: string): boolean => permitType === INSPECTION_PERMIT_TYPE;
+
 const PERMIT_TYPE_OF_PROCESS_UNTIL_THE_LABELS_CARRY_IT: Record<string, string> = {
   'alcohol-serving': 'SERVERINGSTILLSTAND',
   'alcohol-serving-change': 'SERVERINGSTILLSTAND',
@@ -89,6 +97,11 @@ const APPLICATION_OUTCOMES = [
   'DISMISSED',
 ];
 
+export const INSPECTION_CLOSED = 'INSPECTION_CLOSED';
+export const INSPECTION_CLOSED_WITH_DEFICIENCIES = 'INSPECTION_CLOSED_WITH_DEFICIENCIES';
+
+const INSPECTION_OUTCOMES = [INSPECTION_CLOSED, INSPECTION_CLOSED_WITH_DEFICIENCIES];
+
 /**
  * Only a new serving permit, and an addition to one, can be granted in part. The processes that take the outcome are
  * listed by pw-alkt in ProcessType, and one that does not throws an error no retry can fix.
@@ -97,8 +110,13 @@ const PARTIAL_APPROVAL_PROCESSES = ['alcohol-serving', 'alcohol-serving-addition
 
 const grantsInPart = (processKey: string | undefined): boolean => PARTIAL_APPROVAL_PROCESSES.includes(processKey ?? '');
 
+const OUTCOMES_OF_PERMIT_TYPE: Record<string, string[]> = {
+  [ACTION_ERRAND_PERMIT_TYPE]: ACTION_ERRAND_OUTCOMES,
+  [INSPECTION_PERMIT_TYPE]: INSPECTION_OUTCOMES,
+};
+
 export const supportDecisionOutcomeNames = (permitType: string): string[] =>
-  permitType === ACTION_ERRAND_PERMIT_TYPE ? ACTION_ERRAND_OUTCOMES : APPLICATION_OUTCOMES;
+  OUTCOMES_OF_PERMIT_TYPE[permitType] ?? APPLICATION_OUTCOMES;
 
 /** The registered outcomes the errand may be decided with, in the order the metadata has them. */
 export const supportDecisionOutcomesOf = (

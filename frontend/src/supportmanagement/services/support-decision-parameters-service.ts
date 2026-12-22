@@ -11,6 +11,7 @@ import {
 } from './support-decision-scope-service';
 import {
   ACTION_ERRAND_PERMIT_TYPE,
+  decisionClosesAnInspection,
   outcomeWithoutConditions,
   type SupportDecision,
   supportDecisionOutcomeNames,
@@ -720,8 +721,6 @@ const PERMIT_INPUTS_OF_THE_DECISION: Record<string, string[]> = {
   TOBAKSFORSALJNING: ['decisionText', 'validFrom', 'executionDate', 'information'],
 };
 
-const INSPECTION_PERMIT_TYPE = 'TILLSYN';
-
 /** The sanctions of an action errand are written as numbered att-satser; the decision to let it be is not. */
 const OUTCOMES_WRITTEN_AS_CLAUSES = new Set(['REPRIMAND', 'WARNING', 'REVOCATION']);
 
@@ -730,7 +729,7 @@ const OUTCOMES_WRITTEN_AS_CLAUSES = new Set(['REPRIMAND', 'WARNING', 'REVOCATION
  * action errand it follows the outcome: the three sanctions are written as clauses, "Ingen åtgärd" is not.
  */
 export const decisionRequiresClauses = (permitType: string, outcome: string | undefined): boolean => {
-  if (permitType === INSPECTION_PERMIT_TYPE) return false;
+  if (decisionClosesAnInspection(permitType)) return false;
   if (permitType !== ACTION_ERRAND_PERMIT_TYPE) return true;
   return decisionIsActionErrandSanction(permitType, outcome);
 };

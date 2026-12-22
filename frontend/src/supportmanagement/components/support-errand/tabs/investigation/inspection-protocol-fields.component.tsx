@@ -6,7 +6,7 @@ import type {
   ProtocolSection,
 } from '@supportmanagement/inspection-protocols';
 import type { InspectionProtocolValues } from '@supportmanagement/services/support-inspection-protocol-service';
-import { FC } from 'react';
+import { FC, ReactNode } from 'react';
 
 type TextField = Exclude<ProtocolField, { kind: 'choice' | 'multi' }>;
 type ChoiceField = Extract<ProtocolField, { kind: 'choice' | 'multi' }>;
@@ -28,19 +28,15 @@ export const InspectionProtocolFields: FC<{
   readOnly: boolean;
   onChange: (values: InspectionProtocolValues) => void;
   position: ProtocolSection['position'];
-  /** Why an option cannot be chosen, where something outside the protocol stands in its way. */
-  unavailable?: (fieldKey: string, optionValue: string) => string | undefined;
-}> = ({ template, values, readOnly, onChange, position, unavailable }) => {
+  /** What belongs under a chosen option's follow-up fields, by the value of the option it belongs to. */
+  contentUnderOption?: Record<string, ReactNode>;
+}> = ({ template, values, readOnly, onChange, position, contentUnderOption }) => {
   const set = (key: string, value: string | string[]) => onChange({ ...values, [key]: value });
 
   const text = (field: TextField) => {
     const value = String(values[field.key] ?? '');
     return (
-      <FormControl
-        key={field.key}
-        id={`protocol-${field.key}`}
-        className={field.narrow ? 'w-full max-w-[16rem]' : 'w-full'}
-      >
+      <FormControl key={field.key} id={`protocol-${field.key}`} className="w-full">
         <FormLabel>{field.label}</FormLabel>
         {field.kind === 'textarea' ? (
           <Textarea
@@ -55,7 +51,7 @@ export const InspectionProtocolFields: FC<{
         ) : (
           <Input
             type={field.kind}
-            className="w-full"
+            className={field.narrow ? 'w-full max-w-[16rem]' : 'w-full'}
             maxLength={VALUE_MAX_LENGTH}
             value={value}
             disabled={readOnly}
@@ -75,39 +71,26 @@ export const InspectionProtocolFields: FC<{
       const list = Array.isArray(value) ? value : [];
       set(field.key, chosen(option) ? list.filter((candidate) => candidate !== option.value) : [...list, option.value]);
     };
-    // An explanation under an option needs a row of its own; the other choices stay on one line, as they were.
-    const explained = field.options.some((option) => !!unavailable?.(field.key, option.value));
     return (
       <div key={field.key} className="col-span-full flex flex-col gap-12">
         <FormControl id={`protocol-${field.key}`} fieldset className="w-full">
           <FormLabel>{field.label}</FormLabel>
           {field.kind === 'choice' ? (
-            <RadioButton.Group inline={!explained}>
-              {field.options.map((option) => {
-                const blocked = unavailable?.(field.key, option.value);
-                return (
-                  <RadioButton
-                    key={option.value}
-                    size="sm"
-                    name={`protocol-${field.key}`}
-                    value={option.value}
-                    checked={chosen(option)}
-                    disabled={readOnly || (!!blocked && !chosen(option))}
-                    onChange={() => set(field.key, option.value)}
-                    data-cy={`protocol-${field.key}-${option.value}`}
-                  >
-                    {option.label}
-                    {blocked ? (
-                      <span
-                        className="block text-small text-dark-secondary"
-                        data-cy={`protocol-${field.key}-${option.value}-unavailable`}
-                      >
-                        {blocked}
-                      </span>
-                    ) : null}
-                  </RadioButton>
-                );
-              })}
+            <RadioButton.Group inline>
+              {field.options.map((option) => (
+                <RadioButton
+                  key={option.value}
+                  size="sm"
+                  name={`protocol-${field.key}`}
+                  value={option.value}
+                  checked={chosen(option)}
+                  disabled={readOnly}
+                  onChange={() => set(field.key, option.value)}
+                  data-cy={`protocol-${field.key}-${option.value}`}
+                >
+                  {option.label}
+                </RadioButton>
+              ))}
             </RadioButton.Group>
           ) : (
             <div className="flex flex-wrap gap-16">
@@ -129,8 +112,9 @@ export const InspectionProtocolFields: FC<{
         {field.options
           .filter((option) => chosen(option) && option.followUp?.length)
           .map((option) => (
-            <div key={option.value} className="flex flex-col gap-12">
+            <div key={option.value} className="flex flex-col gap-12 mt-16">
               {option.followUp!.map(text)}
+              {contentUnderOption?.[option.value]}
             </div>
           ))}
       </div>

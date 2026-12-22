@@ -21,6 +21,7 @@ import { hasInvalidServingHours } from '@supportmanagement/services/support-deci
 import {
   ACTION_ERRAND_PERMIT_TYPE,
   createSupportDecision,
+  decisionClosesAnInspection,
   decisionTermTexts,
   getSupportDecisions,
   isSupportDecisionLockedError,
@@ -149,6 +150,11 @@ export const useDecisionSave = ({
   const writtenTerms = values.terms.map((term) => term.trim()).filter(Boolean);
   const writtenOrigin = savedDecisionOrigin(decision);
   const documentIsFiledFromHere = permit.type === ACTION_ERRAND_PERMIT_TYPE;
+  /**
+   * A tillsyn is closed by its outcome alone. It grants no permit, so there is nothing for a permit schema to
+   * hold, and the outcomes it is closed with are not among the ones those schemas allow.
+   */
+  const decisionCarriesPermitJson = !decisionClosesAnInspection(permit.type);
 
   const parameterInput = (errand: SupportErrand): DecisionParameterInput => ({
     errand,
@@ -199,7 +205,7 @@ export const useDecisionSave = ({
 
   // The JSON copies errand data, so it is rebuilt from the errand as it is now on every write.
   const writeDecisionJson = async (decisionId: string): Promise<SupportDecision | undefined> => {
-    if (!supportErrand?.id) return undefined;
+    if (!supportErrand?.id || !decisionCarriesPermitJson) return undefined;
 
     const schema = decisionSchema(permit.type);
     return saveSupportDecisionJsonParameter(supportErrand.id, municipalityId, decisionId, schema.name, {

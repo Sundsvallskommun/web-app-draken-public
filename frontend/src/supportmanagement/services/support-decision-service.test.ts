@@ -8,7 +8,7 @@ import {
   supportDecisionPermitType,
 } from './support-decision-service';
 
-/** The ten outcomes registered for AOT, in the order the metadata has them. */
+/** The outcomes registered for AOT, in the order the metadata has them. */
 const REGISTERED: DecisionOutcome[] = [
   { name: 'APPROVAL', displayName: 'Bifall' },
   { name: 'APPROVAL_WITH_CONDITIONS', displayName: 'Bifall med villkor' },
@@ -20,6 +20,8 @@ const REGISTERED: DecisionOutcome[] = [
   { name: 'WARNING', displayName: 'Varning' },
   { name: 'REVOCATION', displayName: 'Återkallelse' },
   { name: 'NO_ACTION', displayName: 'Ingen åtgärd' },
+  { name: 'INSPECTION_CLOSED', displayName: 'Tillsynen avslutas utan vidare åtgärd' },
+  { name: 'INSPECTION_CLOSED_WITH_DEFICIENCIES', displayName: 'Tillsynen avslutas med brister' },
 ];
 
 const namesOf = (outcomes: DecisionOutcome[]): (string | undefined)[] => outcomes.map((outcome) => outcome.name);
@@ -40,7 +42,14 @@ test('an application is decided by the five it always was, conditions included',
     'DISMISSED',
   ]);
   expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'TOBAKSFORSALJNING'))).toHaveLength(5);
-  expect(namesOf(supportDecisionOutcomesOf(REGISTERED, 'TILLSYN'))).toHaveLength(5);
+});
+
+test('a tillsyn is closed by one of its own two outcomes, and by no application outcome', () => {
+  const offered = supportDecisionOutcomesOf(REGISTERED, 'TILLSYN');
+
+  expect(namesOf(offered)).toEqual(['INSPECTION_CLOSED', 'INSPECTION_CLOSED_WITH_DEFICIENCIES']);
+  // Neither name ends in _WITH_CONDITIONS, so both stand on their own in the dropdown.
+  expect(namesOf(selectableSupportDecisionOutcomes(offered))).toHaveLength(2);
 });
 
 test('a new serving permit, and an addition to one, may be granted in part', () => {

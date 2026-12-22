@@ -312,7 +312,6 @@
       "confirm_no": "Nej",
       "stale": "Ärendet har flyttats vidare av någon annan. Uppgifterna är uppdaterade.",
       "not_ready": "Processen är inte redo för det här steget ännu. Försök igen om en stund.",
-      "inspection_summary_needed": "Välj Godkänd eller Godkänd, men åtgärd krävs som summering i tillsynsprotokollet innan beslutet skickas.",
       "action_points_needed": "Lägg till minst en åtgärdspunkt under Skapa åtgärdspunkter i tillsynsprotokollet innan beslutet skickas. Åtgärdspunkterna förs över till åtgärdsärendet.",
       "start_process": {
         "label": "Starta process",
@@ -428,7 +427,7 @@
       },
       "registration_unread": "Ärendetypens uppgifter kunde inte läsas just nu. Försök igen om en stund.",
       "area_needed": "Välj område för utredningen innan ärendet går vidare till beslut.",
-      "inspection_summary_without_step": "Summeringen du valt har ännu inget processteg, så tillsynen kan inte avslutas med den. Återbesöket eller tillsynsutredningen dokumenteras manuellt.",
+      "inspection_outcome_without_step": "Utfallet du valt har inget processteg, så tillsynen kan inte avslutas med det. Kontakta förvaltningen av Draken.",
       "document_not_filed": "Beslutshandlingen kunde inte skapas, så beslutet är inte avslutat och ärendet står kvar. Försök igen. Kvarstår felet behöver mallen kontrolleras innan beslutet kan tas vidare."
     },
     "trouble": {
@@ -659,6 +658,12 @@
       "attachment_missing": "Bilaga saknas",
       "not_built": "Den här delen av beslutsunderlaget är inte byggd än.",
       "investigation": "Utredningens bedömning och rekommendation visas här när de fyllts i under Utredning-fliken (vandel, ekonomisk skötsamhet, samlad bedömning och förslag till beslut)."
+    },
+    "inspection": {
+      "outcome_decides": "Välj hur tillsynen avslutas. Valet styr om ett åtgärdsärende skapas.",
+      "no_action_errand": "Tillsynen avslutas utan åtgärdsärende. Åtgärdspunkter i utredningsfliken förs inte vidare.",
+      "action_errand": "Ett åtgärdsärende skapas av åtgärdspunkterna i utredningsfliken. Minst en åtgärdspunkt krävs för att tillsynen ska kunna avslutas.",
+      "my_pages": "När du skickar beslutet får kunden ta del av protokollet via Mina sidor."
     },
     "awaits_outcome": "Beslutet sparas först när du har valt ett utfall. Det du skriver dessförinnan ligger kvar i formuläret, men inte på ärendet.",
     "delegation": "Delegationspunkt",
@@ -952,11 +957,14 @@
     "template_change_text": "Kontrollpunkterna och de ifyllda uppgifterna för den nuvarande mallen ersätts med den nya mallens. Ändringen skrivs när du sparar ärendet.",
     "template_change_yes": "Byt mall",
     "template_change_no": "Avbryt",
+    "action_points_drop_title": "Ta bort åtgärdspunkterna?",
+    "action_points_drop_text": "Tillsynen avslutas inte längre med brister, så åtgärdspunkterna hör inte till protokollet. De tas bort när du sparar ärendet.",
+    "action_points_drop_yes": "Ta bort åtgärdspunkterna",
+    "action_points_drop_no": "Avbryt",
     "generate": "Skapa tillsynsprotokoll",
     "generating": "Skapar protokoll",
     "generated": "Tillsynsprotokollet är skapat och ligger under Bilagor.",
     "generate_failed": "Tillsynsprotokollet kunde inte skapas.",
-    "action_points": "Skapa åtgärdspunkter",
     "control_points": "Kontrollpunkter",
     "control_point": "Kontrollpunkt {{number}}",
     "control_point_placeholder": "Rubrik för kontrollpunkten",
@@ -970,8 +978,7 @@
       "observed_other": "{{count}} observationer",
       "what": "Vad observerades?",
       "missing": "Välj minst en observation, eller ändra bedömningen."
-    },
-    "summary_without_step": "Saknar processteg. Tillsynen kan inte avslutas med det här valet, och återbesöket eller tillsynsutredningen dokumenteras manuellt."
+    }
   },
   "inspection_permit": {
     "heading": "Tillståndet tillsynen gäller",

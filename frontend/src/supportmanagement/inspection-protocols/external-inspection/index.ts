@@ -148,29 +148,17 @@ export const EXTERNAL_INSPECTION_TEMPLATE: InspectionProtocolTemplate = {
         {
           kind: 'choice',
           key: 'summary',
-          label: 'Summering',
+          label: 'Summering av utfall',
           options: [
-            { value: 'approved', label: 'Godkänd', parameter: 'summaryApproved' },
+            { value: 'approved', label: 'Tillsynen avslutas utan vidare åtgärd', parameter: 'summaryApproved' },
             {
               value: 'actionRequired',
-              label: 'Godkänd, men åtgärd krävs',
+              label: 'Tillsynen avslutas med brister',
               parameter: 'summaryApprovedActionRequired',
               followUp: [
-                { kind: 'textarea', key: 'summaryActionRequiredText', label: 'Åtgärd' },
+                { kind: 'textarea', key: 'summaryActionRequiredText', label: 'Brister och krav på åtgärd' },
                 { kind: 'date', key: 'followUpDate', label: 'Uppföljning av åtgärd senast', narrow: true },
               ],
-            },
-            {
-              value: 'revisit',
-              label: 'Inte fullt godkänd med återbesök',
-              parameter: 'summaryNotApprovedRevisit',
-              followUp: [{ kind: 'textarea', key: 'summaryRevisitText', label: 'Åtgärder, förbättringspunkter' }],
-            },
-            {
-              value: 'investigation',
-              label: 'Tillsynsutredning inleds',
-              parameter: 'summaryInvestigationOpened',
-              followUp: [{ kind: 'date', key: 'investigationDate', label: 'Datum', narrow: true }],
             },
           ],
         },

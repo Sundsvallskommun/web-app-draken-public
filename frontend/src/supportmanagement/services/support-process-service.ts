@@ -8,6 +8,7 @@ import type {
 } from '@common/data-contracts/supportmanagement/data-contracts';
 import { apiService } from '@common/services/api-service';
 
+import { INSPECTION_CLOSED, INSPECTION_CLOSED_WITH_DEFICIENCIES } from './support-decision-service';
 import { SupportErrand } from './support-errand-service';
 import type { SupportMetadata } from './support-metadata-service';
 
@@ -300,22 +301,19 @@ const supportProcessAwaitingSignals = (process: ErrandProcess | undefined): Proc
 
 const INSPECTION_PROCESS_KEYS = ['internal-inspection', 'external-inspection'];
 
-/** Inspections leave the decision step by the protocol's summary instead of decision_completed. */
-const INSPECTION_DECISION_GATES: Record<string, string> = {
-  approved: 'inspection_approved',
-  actionRequired: 'action_errand_requested',
-};
+const ACTION_ERRAND_REQUESTED = 'action_errand_requested';
 
 /**
- * Whether the process has a way out of the decision phase for the summary the handler chose. The protocol offers
- * more summaries than the model has gates for, and the ones without a gate are read off the map rather than
- * written down a second time, so a summary that is given a gate leads on by itself.
+ * Inspections leave the decision step by the outcome the handler decided on instead of decision_completed. The
+ * protocol's summary says what was seen at the visit and leads nowhere on its own.
  */
-export const inspectionSummaryLeadsOn = (summary: string | undefined): boolean =>
-  !!summary && !!INSPECTION_DECISION_GATES[summary];
+const INSPECTION_DECISION_GATES: Record<string, string> = {
+  [INSPECTION_CLOSED]: 'inspection_approved',
+  [INSPECTION_CLOSED_WITH_DEFICIENCIES]: ACTION_ERRAND_REQUESTED,
+};
 
 export const requestsSupportActionErrand = (signal: ProcessSignal | undefined): boolean =>
-  signal?.name === INSPECTION_DECISION_GATES.actionRequired;
+  signal?.name === ACTION_ERRAND_REQUESTED;
 
 export const isSupportInspectionProcess = (process: ErrandProcess | undefined): boolean =>
   INSPECTION_PROCESS_KEYS.includes(process?.processKey ?? '');
@@ -323,11 +321,11 @@ export const isSupportInspectionProcess = (process: ErrandProcess | undefined): 
 export const awaitedGateOfStep = (
   process: ErrandProcess | undefined,
   step: SupportProcessStepName | undefined,
-  inspectionSummary?: string
+  inspectionOutcome?: string
 ): ProcessSignal | undefined => {
   const gate =
     step === SupportProcessStep.DECISION && isSupportInspectionProcess(process)
-      ? INSPECTION_DECISION_GATES[inspectionSummary ?? '']
+      ? INSPECTION_DECISION_GATES[inspectionOutcome ?? '']
       : step && gateOfSupportProcessStep(step);
   return supportProcessAwaitingSignals(process).find((signal) => signal.name === gate);
 };

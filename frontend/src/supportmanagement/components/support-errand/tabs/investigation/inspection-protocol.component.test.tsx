@@ -266,24 +266,18 @@ test('a result marks the tab unsaved, and the save patches only the measures tha
 const summaryOption = (value: string) =>
   document.querySelector<HTMLInputElement>(`[data-cy="protocol-summary-${value}"]`);
 
-const explanationOf = (value: string) =>
-  document.querySelector(`[data-cy="protocol-summary-${value}-unavailable"]`)?.textContent;
-
-test('a summary the process has no step for cannot be chosen, and says why at the option', async () => {
+test('the summary offers the two ways a tillsyn is closed, the same two the decision has', async () => {
   mount();
   await screen.findByDisplayValue('Ålderskontroll');
 
   expect(summaryOption('approved')?.disabled).toBe(false);
   expect(summaryOption('actionRequired')?.disabled).toBe(false);
-  expect(explanationOf('approved')).toBeUndefined();
-
-  expect(summaryOption('revisit')?.disabled).toBe(true);
-  expect(summaryOption('investigation')?.disabled).toBe(true);
-  expect(explanationOf('revisit')).toContain('Saknar processteg');
-  expect(explanationOf('investigation')).toContain('dokumenteras manuellt');
+  // The summaries that led nowhere in the process are gone.
+  expect(summaryOption('revisit')).toBeNull();
+  expect(summaryOption('investigation')).toBeNull();
 });
 
-test('a summary already saved is shown as it stands, explanation and all, rather than silently dropped', async () => {
+test('a summary saved before the options were cut is simply not shown as chosen', async () => {
   vi.mocked(getSupportInvestigation).mockResolvedValue({
     ...investigation,
     jsonParameters: [
@@ -297,21 +291,18 @@ test('a summary already saved is shown as it stands, explanation and all, rather
   mount();
   await screen.findByDisplayValue('Ålderskontroll');
 
-  expect(summaryOption('revisit')?.checked).toBe(true);
-  // What is already chosen stays choosable, so the handler can change it rather than being locked out.
-  expect(summaryOption('revisit')?.disabled).toBe(false);
-  expect(explanationOf('revisit')).toContain('kan inte avslutas');
+  expect(summaryOption('approved')?.checked).toBe(false);
+  expect(summaryOption('actionRequired')?.checked).toBe(false);
 });
 
-test('the action points are listed in their own accordion and written as EXTERNAL measures by the same save', async () => {
+test('the action points are listed with the summary and written as EXTERNAL measures by the same save', async () => {
+  summarized('actionRequired');
   mount();
 
-  expect(await screen.findByText('Skapa åtgärdspunkter')).toBeTruthy();
-  expect(screen.getByDisplayValue('Sätt upp skylt om åldersgräns')).toBeTruthy();
-  expect(card('action-point-x1').getByRole('button', { name: 'Delvis åtgärdad', hidden: true })).toBeTruthy();
+  expect(await screen.findByDisplayValue('Sätt upp skylt om åldersgräns')).toBeTruthy();
+  expect(card('action-point-x1').getByRole('button', { name: 'Delvis åtgärdad' })).toBeTruthy();
 
-  // The accordion starts closed, so its controls are there but not exposed to assistive technology.
-  fireEvent.click(screen.getByRole('button', { name: 'Lägg till åtgärdspunkt', hidden: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Lägg till åtgärdspunkt' }));
   fireEvent.change(screen.getByLabelText('Åtgärdspunkt 2'), { target: { value: 'Byt ut prislistan' } });
   fireEvent.change(card('action-point-new-1').getByLabelText('Frist'), { target: { value: '2026-12-01' } });
   fireEvent.change(card('action-point-new-1').getByLabelText('Mål'), { target: { value: 'Skylt vid kassan' } });
@@ -352,6 +343,7 @@ test('a deadline that has passed is marked, and a point changed since it was wri
       attachments: [],
     },
   ]);
+  summarized('actionRequired');
   mount();
 
   await screen.findByDisplayValue('Sätt upp skylt om åldersgräns');
@@ -524,7 +516,11 @@ test('another template is taken only after the handler confirms, and replaces co
   expect(screen.getByDisplayValue('Belastningsregistret')).toBeTruthy();
   expect(screen.getByLabelText('Verksamhetens namn')).toBeTruthy();
   expect(screen.queryByLabelText('Antal gäster')).toBeNull();
-  // The action points are not the template's; they stay.
+  // The action points are not the template's; they stay, out of sight until a summary asks for them again.
+  expect(actionPointList()).toBeNull();
+  await act(async () => {
+    fireEvent.click(summaryOption('actionRequired')!);
+  });
   expect(screen.getByDisplayValue('Sätt upp skylt om åldersgräns')).toBeTruthy();
   expect(state().unsavedTabs.investigation).toBe(true);
 
@@ -647,6 +643,7 @@ test('an uploaded photo shows on the card as soon as the service answers', async
 });
 
 test('is read only when the tab is not writable', async () => {
+  summarized('actionRequired');
   render(<InspectionProtocol writable={false} setHasContent={vi.fn()} />);
   await screen.findByDisplayValue('Ålderskontroll');
 
@@ -745,4 +742,73 @@ test('the protocol cannot be generated while a result, a note, an answer or an a
   fireEvent.change(screen.getByLabelText('Antal gäster'), { target: { value: '120' } });
 
   expect((screen.getByRole('button', { name: 'Skapa tillsynsprotokoll' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+const actionPointList = () => document.querySelector<HTMLElement>('[data-cy="action-point-list"]');
+
+const summarized = (summary: string) =>
+  vi.mocked(getSupportInvestigation).mockResolvedValue({
+    ...investigation,
+    jsonParameters: [
+      {
+        key: 'aot_external_inspection_protocol',
+        schemaId: '2281_aot_external_inspection_protocol_1.0',
+        value: { summary },
+      },
+    ],
+  } as never);
+
+test('the action points stand under the follow-up date of the summary that asks for them', async () => {
+  summarized('actionRequired');
+  mount();
+  await screen.findByDisplayValue('Ålderskontroll');
+
+  const list = actionPointList()!;
+  const followUpDate = document.querySelector<HTMLElement>('[data-cy="protocol-followUpDate"]')!;
+  const generate = screen.getByRole('button', { name: 'Skapa tillsynsprotokoll' });
+
+  expect(followUpDate.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(list.compareDocumentPosition(generate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(list.closest('[data-cy="protocol-summary"]')).toBeTruthy();
+});
+
+test('the action points are asked for by a tillsyn that closes with deficiencies, and by no other', async () => {
+  summarized('approved');
+  mount();
+  await screen.findByDisplayValue('Ålderskontroll');
+
+  expect(actionPointList()).toBeNull();
+});
+
+test('leaving the deficiencies behind takes the action points with it, once the handler has agreed', async () => {
+  summarized('actionRequired');
+  mount();
+  await screen.findByDisplayValue('Ålderskontroll');
+
+  await act(async () => {
+    fireEvent.click(summaryOption('approved')!);
+  });
+
+  expect(showConfirmation).toHaveBeenCalled();
+  expect(actionPointList()).toBeNull();
+
+  await act(async () => {
+    await saver()();
+  });
+
+  expect(vi.mocked(saveSupportMeasures).mock.calls[0][2][1]).toMatchObject({ remove: ['x1'] });
+});
+
+test('a tillsyn keeps its deficiencies and its action points when the handler says no', async () => {
+  showConfirmation.mockResolvedValue(false);
+  summarized('actionRequired');
+  mount();
+  await screen.findByDisplayValue('Ålderskontroll');
+
+  await act(async () => {
+    fireEvent.click(summaryOption('approved')!);
+  });
+
+  expect(actionPointList()).toBeTruthy();
+  expect(summaryOption('actionRequired')!.checked).toBe(true);
 });

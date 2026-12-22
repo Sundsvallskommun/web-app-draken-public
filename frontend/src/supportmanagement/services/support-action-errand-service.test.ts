@@ -97,7 +97,7 @@ test('the origin names the inspection, its date and summary, and the permit two 
   await expect(getSupportActionErrandOrigin(MUNICIPALITY_ID, INSPECTION_ERRAND_ID)).resolves.toEqual({
     inspectionErrandNumber: 'AOT-26110233',
     inspectionDate: '2026-11-04',
-    summary: 'Godkänd, men åtgärd krävs',
+    summary: 'Tillsynen avslutas med brister',
     permitType: 'Stadigvarande servering',
     permitErrandNumber: 'AOT-26100111',
     premisesName: 'Testkrogen',
@@ -114,7 +114,7 @@ test('an inspection with no relation to a permit gives what it has and leaves th
   await expect(getSupportActionErrandOrigin(MUNICIPALITY_ID, INSPECTION_ERRAND_ID)).resolves.toEqual({
     inspectionErrandNumber: 'AOT-26110233',
     inspectionDate: undefined,
-    summary: 'Godkänd',
+    summary: 'Tillsynen avslutas utan vidare åtgärd',
     permitType: undefined,
     permitErrandNumber: undefined,
     premisesName: 'Testkrogen',

@@ -18,10 +18,9 @@ export const InspectionProtocolActionPoints: FC<{
     onChange(rows.map((current, rowIndex) => (rowIndex === index ? row : current)));
 
   return (
-    <section className="flex flex-col gap-12" data-cy="action-point-list">
-      <h3 className="text-h3-md">{t('common:action_points.heading')}</h3>
-      <p className="text-small text-dark-secondary m-0">{t('common:action_points.description')}</p>
+    <section className="flex flex-col gap-12 mt-8" data-cy="action-point-list">
       <span className="font-bold">{t('common:action_points.count', { count: rows.length })}</span>
+      <p className="text-small text-dark-secondary m-0">{t('common:action_points.description')}</p>
       <ol className="flex flex-col gap-12 m-0 p-0 list-none">
         {rows.map((row, index) => (
           <li key={row.id ?? `new-${index}`}>

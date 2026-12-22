@@ -24,11 +24,13 @@ import {
   type SupportErrand,
 } from '@supportmanagement/services/support-errand-service';
 import {
+  inspectionProtocolAsksForActionPoints,
   inspectionProtocolFileName,
   type InspectionProtocolValues,
   inspectionProtocolValuesFromJson,
   inspectionProtocolValuesOf,
   renderInspectionProtocol,
+  SUMMARY_WITH_DEFICIENCIES,
   toInspectionProtocolJson,
   toInspectionProtocolRenderParameters,
 } from '@supportmanagement/services/support-inspection-protocol-service';
@@ -55,7 +57,6 @@ import {
   unlinkSupportMeasureAttachment,
   uploadSupportMeasureAttachment,
 } from '@supportmanagement/services/support-measure-service';
-import { inspectionSummaryLeadsOn } from '@supportmanagement/services/support-process-service';
 import { pdfFileFromBase64 } from '@supportmanagement/services/support-statement-service';
 import dayjs from 'dayjs';
 import { FileDown, Plus } from 'lucide-react';
@@ -69,8 +70,6 @@ import { InspectionProtocolObservations } from './inspection-protocol-observatio
 
 // The protocol is what the Utredning tab holds for an inspection errand, so it saves under that tab's key.
 const TAB_KEY = 'investigation';
-// The field whose options the process has to have a way out of the decision phase for.
-const SUMMARY_FIELD = 'summary';
 const INSPECTION_SCHEMA_NAMES = INSPECTION_PROTOCOL_TEMPLATES.map(({ schema }) => schema.name);
 
 /** What the errand holds: the measures (control points, action points, observations) and the investigation. */
@@ -128,16 +127,6 @@ export const InspectionProtocol: FC<{
   setHasContent: (hasContent: boolean) => void;
 }> = ({ writable, setHasContent }) => {
   const { t } = useTranslation();
-
-  /**
-   * The protocol offers summaries the process has no gate for. They stay in the protocol and in the rendered PDF,
-   * where they can be filled in on paper, but the handler is told at the option that the errand cannot be taken
-   * on with them and that the revisit or the investigation is documented by hand.
-   */
-  const summaryWithoutAProcessStep = (fieldKey: string, optionValue: string): string | undefined =>
-    fieldKey === SUMMARY_FIELD && !inspectionSummaryLeadsOn(optionValue)
-      ? t('common:inspection_protocol.summary_without_step')
-      : undefined;
   const toastMessage = useSnackbar();
   const confirm = useConfirm();
   const municipalityId = useConfigStore((s) => s.municipalityId);
@@ -350,6 +339,33 @@ export const InspectionProtocol: FC<{
     }));
   };
 
+  /** The points belong to a summary of deficiencies; leaving it behind leaves them behind too. */
+  const dropsTheActionPoints = (values: InspectionProtocolValues): boolean =>
+    !!draft &&
+    draft.actionPoints.length > 0 &&
+    inspectionProtocolAsksForActionPoints(draft.values) &&
+    !inspectionProtocolAsksForActionPoints(values);
+
+  const confirmedToDropTheActionPoints = () =>
+    confirm.showConfirmation(
+      t('common:inspection_protocol.action_points_drop_title'),
+      t('common:inspection_protocol.action_points_drop_text'),
+      t('common:inspection_protocol.action_points_drop_yes'),
+      t('common:inspection_protocol.action_points_drop_no'),
+      'info',
+      'info'
+    );
+
+  const changeValues = async (values: InspectionProtocolValues) => {
+    if (!dropsTheActionPoints(values)) {
+      updateDraft((current) => ({ ...current, values }));
+      return;
+    }
+    if (!(await confirmedToDropTheActionPoints())) return;
+
+    updateDraft((current) => ({ ...current, values, actionPoints: [] }));
+  };
+
   const upload = async (row: SupportMeasureRow, file: File) => {
     if (!errandId || !municipalityId || !row.id) return;
     setBusyRowId(row.id);
@@ -461,7 +477,7 @@ export const InspectionProtocol: FC<{
               template={template}
               values={draft.values}
               readOnly={readOnly}
-              onChange={(values) => updateDraft((current) => ({ ...current, values }))}
+              onChange={(values) => void changeValues(values)}
               position="before"
             />
           ) : null}
@@ -520,44 +536,39 @@ export const InspectionProtocol: FC<{
             </Disclosure.Content>
           </Disclosure>
           {template ? (
-            <>
-              <InspectionProtocolFields
-                template={template}
-                values={draft.values}
-                readOnly={readOnly}
-                onChange={(values) => updateDraft((current) => ({ ...current, values }))}
-                position="after"
-                unavailable={summaryWithoutAProcessStep}
-              />
-              <div>
-                <Button
-                  variant="primary"
-                  color="vattjom"
-                  leftIcon={<FileDown size={18} />}
-                  disabled={readOnly || generating || edited}
-                  loading={generating}
-                  loadingText={t('common:inspection_protocol.generating')}
-                  onClick={() => void generate()}
-                  data-cy="generate-inspection-protocol"
-                >
-                  {t('common:inspection_protocol.generate')}
-                </Button>
-              </div>
-            </>
+            <InspectionProtocolFields
+              template={template}
+              values={draft.values}
+              readOnly={readOnly}
+              onChange={(values) => void changeValues(values)}
+              position="after"
+              contentUnderOption={{
+                [SUMMARY_WITH_DEFICIENCIES]: (
+                  <InspectionProtocolActionPoints
+                    rows={draft.actionPoints}
+                    readOnly={readOnly}
+                    onChange={(actionPoints) => updateDraft((current) => ({ ...current, actionPoints }))}
+                  />
+                ),
+              }}
+            />
           ) : null}
-          <Disclosure variant="alt" className="w-full" data-cy="action-points">
-            <Disclosure.Header>
-              <Disclosure.Title>{t('common:inspection_protocol.action_points')}</Disclosure.Title>
-              <Disclosure.Button />
-            </Disclosure.Header>
-            <Disclosure.Content>
-              <InspectionProtocolActionPoints
-                rows={draft.actionPoints}
-                readOnly={readOnly}
-                onChange={(actionPoints) => updateDraft((current) => ({ ...current, actionPoints }))}
-              />
-            </Disclosure.Content>
-          </Disclosure>
+          {template ? (
+            <div>
+              <Button
+                variant="primary"
+                color="vattjom"
+                leftIcon={<FileDown size={18} />}
+                disabled={readOnly || generating || edited}
+                loading={generating}
+                loadingText={t('common:inspection_protocol.generating')}
+                onClick={() => void generate()}
+                data-cy="generate-inspection-protocol"
+              >
+                {t('common:inspection_protocol.generate')}
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

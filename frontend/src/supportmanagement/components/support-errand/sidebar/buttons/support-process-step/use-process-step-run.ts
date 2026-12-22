@@ -13,7 +13,6 @@ import {
   Status,
   SupportErrand,
 } from '@supportmanagement/services/support-errand-service';
-import { inspectionProtocolSummary } from '@supportmanagement/services/support-inspection-protocol-service';
 import {
   completeSupportInvestigation,
   getSupportInvestigation,
@@ -122,18 +121,25 @@ export const useProcessStepRun = ({
   const processAsItStands = async (): Promise<ErrandProcess | undefined> =>
     (await getSupportErrandProcessState(errandId, municipalityId).catch(() => undefined))?.process ?? process;
 
-  /** The gate the step is left by, and the inspection summary it was read from where the step has one. */
+  /** The outcome the tillsyn is closed with: the draft about to be concluded, or the decision already carrying one. */
+  const outcomeThatClosesTheInspection = (decisions: Decision[] | undefined): string | undefined => {
+    const decided = (decisions ?? []).filter((decision) => !!decision.outcome);
+    return (decided.find(isSupportDecisionDraft) ?? decided[0])?.outcome;
+  };
+
+  /** The gate the step is left by, and the inspection outcome it was read from where the step has one. */
   const gateToLeaveTheStep = async (
     action: ProcessAction,
-    current?: ErrandProcess
-  ): Promise<{ gate: ProcessSignal | undefined; summary?: string }> => {
+    current: ErrandProcess | undefined,
+    decisionsInHand: Decision[] | undefined
+  ): Promise<{ gate: ProcessSignal | undefined; outcome?: string }> => {
     if (!action.needsSignal) return { gate: undefined };
     current ??= await processAsItStands();
-    const summary =
+    const outcome =
       step === SupportProcessStep.DECISION && isSupportInspectionProcess(current)
-        ? inspectionProtocolSummary(await getSupportInvestigation(errandId, municipalityId))
+        ? outcomeThatClosesTheInspection(decisionsInHand)
         : undefined;
-    return { gate: awaitedGateOfStep(current, step, summary), summary };
+    return { gate: awaitedGateOfStep(current, step, outcome), outcome };
   };
 
   const takeErrand = async () => {
@@ -208,8 +214,11 @@ export const useProcessStepRun = ({
     await completeSupportInvestigation(errandId, municipalityId, investigation);
   };
 
-  const leaveTheStep = async (action: ProcessAction): Promise<boolean | typeof NO_GATE_TO_LEAVE_BY> => {
-    const { gate } = await gateToLeaveTheStep(action);
+  const leaveTheStep = async (
+    action: ProcessAction,
+    decisionsInHand: Decision[] | undefined
+  ): Promise<boolean | typeof NO_GATE_TO_LEAVE_BY> => {
+    const { gate } = await gateToLeaveTheStep(action, undefined, decisionsInHand);
     if (!gate?.name) return signalIsRequired(action, processIsOver) ? NO_GATE_TO_LEAVE_BY : false;
 
     const send = action.completesDecision ? sendSignalToleratingAStepAlreadyLeft : sendSignal;
@@ -262,22 +271,15 @@ export const useProcessStepRun = ({
         await completeAnyOpenInvestigation();
       }
 
-      // Checked before the decision is concluded, while the protocol can still be changed. A process that has
-      // already left the step (another tab, an earlier attempt) is not stopped here: it is finished as any errand is.
+      // Checked before the decision is concluded, while it can still be changed. A process that has already left
+      // the step (another tab, an earlier attempt) is not stopped here: it is finished as any errand is.
       const current =
         action.completesDecision && isSupportInspectionProcess(process) ? await processAsItStands() : undefined;
       if (current && supportProcessStepName(current) === step) {
-        const { gate, summary } = await gateToLeaveTheStep(action, current);
+        // That an outcome has been decided at all is settled before the step is run, by requiresDecisionOutcome.
+        const { gate } = await gateToLeaveTheStep(action, current, decisionsInHand);
         if (!gate?.name) {
-          // A summary that is chosen but has no gate is not the same thing as no summary at all.
-          tellTheHandler(
-            t(
-              summary
-                ? 'common:process.actions.inspection_summary_without_step'
-                : 'common:process.actions.inspection_summary_needed'
-            ),
-            'error'
-          );
+          tellTheHandler(t('common:process.actions.inspection_outcome_without_step'), 'error');
           return;
         }
         if (
@@ -299,7 +301,7 @@ export const useProcessStepRun = ({
         decisionWasConcluded = concluded;
       }
 
-      const signalWasSent = await leaveTheStep(action);
+      const signalWasSent = await leaveTheStep(action, decisionsInHand);
       if (signalWasSent === NO_GATE_TO_LEAVE_BY) {
         tellTheHandler(t('common:process.actions.not_ready'), 'error');
         return;
