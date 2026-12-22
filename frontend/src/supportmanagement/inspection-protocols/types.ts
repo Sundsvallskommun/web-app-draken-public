@@ -63,6 +63,7 @@ export interface ProtocolObservations {
 export interface InspectionProtocolTemplate {
   /** Saved as investigation.type. */
   key: string;
+  errandType: string;
   /** Shown in the dropdown and saved as investigation.title. */
   label: string;
   /** The template's identifier in Templating. */

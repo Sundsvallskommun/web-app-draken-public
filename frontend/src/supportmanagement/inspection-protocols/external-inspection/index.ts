@@ -11,6 +11,7 @@ const no = (parameter: string): ProtocolOption => ({ value: 'no', label: 'Nej', 
 /** Tillsynsprotokoll Alkohollagen: the paper protocol's blocks, with the control points as the loop. */
 export const EXTERNAL_INSPECTION_TEMPLATE: InspectionProtocolTemplate = {
   key: 'external_inspection',
+  errandType: 'EXTERNAL_INSPECTION',
   label: 'Yttre tillsyn',
   identifier: 'aot-external-inspection-protocol',
   schema: { name: 'aot_external_inspection_protocol' },

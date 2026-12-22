@@ -12,6 +12,7 @@ import {
   linkInspectionToPermit,
   permitName,
   permitOfInspection,
+  wasCreatedFromCustomerOverview,
 } from './customer-inspection-service';
 import type { CustomerPlace } from './customer-service';
 
@@ -207,6 +208,7 @@ describe('createInspectionErrand', () => {
     expect(prefill?.parameters).toEqual([
       { key: 'premisesMunicipalityId', displayName: 'Kommun', values: [TIMRA] },
       { key: 'externalCaseRegistrationNumber', displayName: 'Diarienummer', values: ['TK 2026/42'] },
+      { key: 'inspectionOrigin', displayName: 'Ursprung', values: ['CUSTOMER_OVERVIEW'] },
     ]);
     expect(linkSupportErrands).toHaveBeenCalledWith(MUNICIPALITY_ID, NEW_ERRAND_ID, PERMIT_ERRAND_ID, 'AOT');
   });
@@ -217,7 +219,9 @@ describe('createInspectionErrand', () => {
     await createInspectionErrand(MUNICIPALITY_ID, metadata, asset({}), 'INTERNAL_INSPECTION');
 
     const [, prefill] = vi.mocked(initiateSupportErrand).mock.calls[0];
-    expect(prefill?.parameters).toEqual([]);
+    expect(prefill?.parameters).toEqual([
+      { key: 'inspectionOrigin', displayName: 'Ursprung', values: ['CUSTOMER_OVERVIEW'] },
+    ]);
   });
 
   test('sends no registry number when the permit errand carries none, as a Sundsvall errand does not', async () => {
@@ -231,7 +235,10 @@ describe('createInspectionErrand', () => {
     await createInspectionErrand(MUNICIPALITY_ID, metadata, asset({}), 'INTERNAL_INSPECTION');
 
     const [, prefill] = vi.mocked(initiateSupportErrand).mock.calls[0];
-    expect(prefill?.parameters).toEqual([{ key: 'premisesMunicipalityId', displayName: 'Kommun', values: ['2281'] }]);
+    expect(prefill?.parameters).toEqual([
+      { key: 'premisesMunicipalityId', displayName: 'Kommun', values: ['2281'] },
+      { key: 'inspectionOrigin', displayName: 'Ursprung', values: ['CUSTOMER_OVERVIEW'] },
+    ]);
   });
 
   test('files a tobacco point of sale as pointOfSale', async () => {
@@ -260,5 +267,19 @@ describe('createInspectionErrand', () => {
       createInspectionErrand(MUNICIPALITY_ID, metadata, asset({ sourceErrandId: undefined }), 'INTERNAL_INSPECTION')
     ).rejects.toThrow();
     expect(initiateSupportErrand).not.toHaveBeenCalled();
+  });
+});
+
+describe('wasCreatedFromCustomerOverview', () => {
+  const errandWithOrigin = (values: string[]) => ({ parameters: [{ key: 'inspectionOrigin', values }] } as never);
+
+  test('holds for an errand the kundbild created, so its type can be kept fixed', () => {
+    expect(wasCreatedFromCustomerOverview(errandWithOrigin(['CUSTOMER_OVERVIEW']))).toBe(true);
+  });
+
+  test('does not hold for an errand registered by hand, which keeps its type editable', () => {
+    expect(wasCreatedFromCustomerOverview({ parameters: [] } as never)).toBe(false);
+    expect(wasCreatedFromCustomerOverview(undefined)).toBe(false);
+    expect(wasCreatedFromCustomerOverview(errandWithOrigin(['SOMEWHERE_ELSE']))).toBe(false);
   });
 });

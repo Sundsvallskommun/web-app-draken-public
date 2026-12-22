@@ -7,7 +7,7 @@ export type SupportType = Type;
 /** `namespace` is added by the BFF; upstream does not return it. */
 export type SupportMetadata = MetadataResponse & { namespace?: string };
 
-export const getSupportMetadata: (municipalityId: string) => Promise<{ metadata: SupportMetadata; error?: string }> = (
+export const getSupportMetadata: (municipalityId: string) => Promise<{ metadata?: SupportMetadata; error?: string }> = (
   municipalityId
 ) => {
   let url = `supportmetadata/${municipalityId}`;
@@ -18,11 +18,5 @@ export const getSupportMetadata: (municipalityId: string) => Promise<{ metadata:
       meta.categories = sortBy(meta.categories, 'displayName');
       return { metadata: meta };
     })
-    .catch(
-      (e) =>
-        ({ metadata: undefined as unknown as SupportMetadata, error: e.response?.status ?? 'UNKNOWN ERROR' } as {
-          metadata: SupportMetadata;
-          error?: string;
-        })
-    );
+    .catch((e) => ({ error: e.response?.status ?? 'UNKNOWN ERROR' }));
 };

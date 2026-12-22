@@ -239,7 +239,7 @@ export const SupportSimplifiedContactForm: FC<{
   useEffect(() => {
     appConfig.isSupportManagement &&
       municipalityId &&
-      getSupportMetadata(municipalityId).then((res) => setSupportMetadata(res.metadata));
+      getSupportMetadata(municipalityId).then((res) => res.metadata && setSupportMetadata(res.metadata));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [municipalityId]);
 

@@ -228,6 +228,54 @@ test('an errand with nothing saved asks for a template; picking one seeds its co
   expect(state().unsavedTabs.investigation).toBe(false);
 });
 
+const inspectionErrand = (errandType: string) => ({
+  ...state().supportErrand,
+  labels: [
+    { classification: 'CATEGORY', resourceName: 'INSPECTION' },
+    { classification: 'TYPE', resourceName: errandType },
+  ],
+});
+
+test('the errand type decides the protocol: it is picked, locked and seeded with its control points', async () => {
+  vi.mocked(getSupportMeasures).mockResolvedValue([]);
+  vi.mocked(getSupportInvestigation).mockResolvedValue(undefined);
+  useSupportStore.setState({ supportErrand: inspectionErrand('EXTERNAL_INSPECTION') as never });
+  mount();
+
+  expect(await screen.findByText('Yttre tillsyn')).toBeTruthy();
+  expect(screen.queryByLabelText('Protokollmall')).toBeNull();
+  expect(screen.queryByText('Välj mall…')).toBeNull();
+  expect(screen.getByDisplayValue('Nykterhet (3:5, 3:8, 8:20)')).toBeTruthy();
+  expect(screen.getByText('0 av 8 bedömda - 0 brister')).toBeTruthy();
+  expect(state().unsavedTabs.investigation).toBe(true);
+
+  await act(async () => {
+    expect(await saver()()).toBe(true);
+  });
+  expect(startSupportInvestigation).toHaveBeenCalledWith(ERRAND_ID, '2281', 'Yttre tillsyn', [], {
+    type: 'external_inspection',
+  });
+});
+
+test('the protocol the errand type names is locked once it is saved too', async () => {
+  useSupportStore.setState({ supportErrand: inspectionErrand('EXTERNAL_INSPECTION') as never });
+  mount();
+
+  expect(await screen.findByDisplayValue('Ålderskontroll')).toBeTruthy();
+  expect(screen.getByText('Yttre tillsyn')).toBeTruthy();
+  expect(screen.queryByLabelText('Protokollmall')).toBeNull();
+  expect(state().unsavedTabs.investigation).toBeFalsy();
+});
+
+test('an errand that has another protocol saved keeps the choice, so what was filled in is not lost', async () => {
+  useSupportStore.setState({ supportErrand: inspectionErrand('INTERNAL_INSPECTION') as never });
+  mount();
+
+  expect(await screen.findByDisplayValue('Ålderskontroll')).toBeTruthy();
+  expect(template().value).toBe('external_inspection');
+  expect(document.querySelector('[data-cy="protocol-template-locked"]')).toBeNull();
+  expect(state().unsavedTabs.investigation).toBeFalsy();
+});
 test('offers its save under the investigation tab, and takes it back when it closes', async () => {
   const { unmount } = mount();
 
@@ -644,6 +692,17 @@ test('an uploaded photo shows on the card as soon as the service answers', async
   });
   expect(unlinkSupportMeasureAttachment).toHaveBeenCalledWith(ERRAND_ID, '2281', 'm1', 'a1');
   expect(screen.queryByText('bar.jpg')).toBeNull();
+});
+
+test('an errand no one can write to is left as it is saved, with nothing seeded to save', async () => {
+  vi.mocked(getSupportMeasures).mockResolvedValue([]);
+  vi.mocked(getSupportInvestigation).mockResolvedValue(undefined);
+  useSupportStore.setState({ supportErrand: inspectionErrand('EXTERNAL_INSPECTION') as never });
+  render(<InspectionProtocol writable={false} setHasContent={vi.fn()} />);
+
+  expect(await screen.findByText('Yttre tillsyn')).toBeTruthy();
+  expect(screen.queryByDisplayValue('Nykterhet (3:5, 3:8, 8:20)')).toBeNull();
+  expect(state().unsavedTabs.investigation).toBeFalsy();
 });
 
 test('is read only when the tab is not writable', async () => {

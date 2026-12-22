@@ -235,7 +235,8 @@ export const getLabelCategorizationHeading = (errand: SupportErrand, metadata: S
   return supportErrandIsEmpty(errand) ? NEW_ERRAND_HEADING : MISSING_ERRAND_TYPE_TEXT;
 };
 
-export const getLabelType = (errand: SupportErrand) => errand.labels?.find((label) => label.classification === 'TYPE');
+export const getLabelType = (errand: Pick<SupportErrand, 'labels'>) =>
+  errand.labels?.find((label) => label.classification === 'TYPE');
 
 const getLabelSubType = (errand: SupportErrand) => errand.labels?.find((label) => label.classification === 'SUBTYPE');
 

@@ -1,5 +1,8 @@
 import { renderTemplatePdf } from '@common/services/template-render-service';
-import { inspectionProtocolTemplate } from '@supportmanagement/inspection-protocols';
+import {
+  inspectionProtocolTemplate,
+  inspectionProtocolTemplateOfErrandType,
+} from '@supportmanagement/inspection-protocols';
 import { expect, test, vi } from 'vitest';
 
 import type { SupportErrand } from './support-errand-service';
@@ -26,6 +29,13 @@ test('a template is found by its key', () => {
   expect(inspectionProtocolTemplate('internal_inspection')?.label).toBe('Inre tillsyn');
   expect(inspectionProtocolTemplate('nope')).toBeUndefined();
   expect(inspectionProtocolTemplate(undefined)).toBeUndefined();
+});
+
+test('a template is found by the errand type it belongs to', () => {
+  expect(inspectionProtocolTemplateOfErrandType('INTERNAL_INSPECTION')?.key).toBe('internal_inspection');
+  expect(inspectionProtocolTemplateOfErrandType('EXTERNAL_INSPECTION')?.key).toBe('external_inspection');
+  expect(inspectionProtocolTemplateOfErrandType('MEASURES')).toBeUndefined();
+  expect(inspectionProtocolTemplateOfErrandType(undefined)).toBeUndefined();
 });
 
 test("the inspection date is read from the protocol of the investigation's template, wherever it lies", () => {
