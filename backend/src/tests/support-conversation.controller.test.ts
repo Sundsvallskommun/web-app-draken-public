@@ -164,6 +164,36 @@ describe('SupportConversationController conversation lookup', () => {
   });
 });
 
+describe('SupportConversationController senders', () => {
+  it('answers with every message when a sender cannot be looked up', async () => {
+    const { controller, api } = makeController();
+    api.get.mockResolvedValueOnce({ data: { id: mockConversationId, type: ConversationType.INTERNAL }, message: 'success' }).mockResolvedValueOnce({
+      data: {
+        content: [
+          { id: 'unknown-employee', createdBy: { type: IdentifierTypeEnum.AdAccount, value: 'gone01usr' } },
+          { id: 'unknown-citizen', createdBy: { type: IdentifierTypeEnum.PartyId, value: 'a-party-id' } },
+          { id: 'known-employee', createdBy: { type: IdentifierTypeEnum.AdAccount, value: 'known01usr' } },
+        ],
+      },
+      message: 'success',
+    });
+    api.get.mockImplementation(async ({ url }: { url: string }) => {
+      if (url.endsWith('/known01usr')) {
+        return { data: { givenname: 'Kim', lastname: 'Known' }, message: 'success' };
+      }
+      throw new Error('Not found');
+    });
+
+    const result = await controller.returnAllMessages(mockReq(), mockSupportErrandId, mockMunicipalityId, mockConversationId);
+
+    expect(result.data).toEqual([
+      expect.objectContaining({ messageId: 'unknown-employee', sender: 'gone01usr', direction: 'INBOUND' }),
+      expect.objectContaining({ messageId: 'unknown-citizen', sender: undefined, direction: 'INBOUND' }),
+      expect.objectContaining({ messageId: 'known-employee', sender: 'Kim Known', direction: 'INBOUND' }),
+    ]);
+  });
+});
+
 describe('SupportConversationController attachments', () => {
   it('returns a binary attachment as base64 with every byte intact', async () => {
     const { controller, api } = makeController();

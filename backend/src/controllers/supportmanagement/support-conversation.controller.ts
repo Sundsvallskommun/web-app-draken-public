@@ -112,16 +112,20 @@ export class SupportConversationController {
             viewed = true;
           } else {
             const adAccountUrl = `${this.EMPLOYEE_SERVICE}/${municipalityId}/portalpersondata/PERSONAL/${msg?.createdBy?.value}`;
-            const res = await this.apiService.get<PortalPersonData>({ url: adAccountUrl }, req.user);
-            sender = res.data.givenname + ' ' + res.data.lastname;
+            sender = await this.apiService
+              .get<PortalPersonData>({ url: adAccountUrl }, req.user)
+              .then(res => res.data.givenname + ' ' + res.data.lastname)
+              .catch(() => msg?.createdBy?.value);
             direction = 'INBOUND';
           }
         }
 
         if (msg?.createdBy?.type === 'partyId') {
           const adAccountUrl = `${this.CITIZEN_SERVICE}/${municipalityId}/${msg?.createdBy?.value}`;
-          const res = await this.apiService.get<any>({ url: adAccountUrl }, req.user);
-          sender = res.data.givenname + ' ' + res.data.lastname;
+          sender = await this.apiService
+            .get<any>({ url: adAccountUrl }, req.user)
+            .then(res => res.data.givenname + ' ' + res.data.lastname)
+            .catch(() => undefined);
           direction = 'INBOUND';
         }
 
