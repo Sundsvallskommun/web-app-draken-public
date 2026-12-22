@@ -6,7 +6,7 @@ import type {
   ProtocolSection,
 } from '@supportmanagement/inspection-protocols';
 import type { InspectionProtocolValues } from '@supportmanagement/services/support-inspection-protocol-service';
-import { FC } from 'react';
+import { FC, ReactNode } from 'react';
 
 type TextField = Exclude<ProtocolField, { kind: 'choice' | 'multi' }>;
 type ChoiceField = Extract<ProtocolField, { kind: 'choice' | 'multi' }>;
@@ -28,17 +28,15 @@ export const InspectionProtocolFields: FC<{
   readOnly: boolean;
   onChange: (values: InspectionProtocolValues) => void;
   position: ProtocolSection['position'];
-}> = ({ template, values, readOnly, onChange, position }) => {
+  /** What belongs under a chosen option's follow-up fields, by the value of the option it belongs to. */
+  contentUnderOption?: Record<string, ReactNode>;
+}> = ({ template, values, readOnly, onChange, position, contentUnderOption }) => {
   const set = (key: string, value: string | string[]) => onChange({ ...values, [key]: value });
 
   const text = (field: TextField) => {
     const value = String(values[field.key] ?? '');
     return (
-      <FormControl
-        key={field.key}
-        id={`protocol-${field.key}`}
-        className={field.narrow ? 'w-full max-w-[16rem]' : 'w-full'}
-      >
+      <FormControl key={field.key} id={`protocol-${field.key}`} className="w-full">
         <FormLabel>{field.label}</FormLabel>
         {field.kind === 'textarea' ? (
           <Textarea
@@ -53,7 +51,7 @@ export const InspectionProtocolFields: FC<{
         ) : (
           <Input
             type={field.kind}
-            className="w-full"
+            className={field.narrow ? 'w-full max-w-[16rem]' : 'w-full'}
             maxLength={VALUE_MAX_LENGTH}
             value={value}
             disabled={readOnly}
@@ -114,8 +112,9 @@ export const InspectionProtocolFields: FC<{
         {field.options
           .filter((option) => chosen(option) && option.followUp?.length)
           .map((option) => (
-            <div key={option.value} className="flex flex-col gap-12">
+            <div key={option.value} className="flex flex-col gap-12 mt-16">
               {option.followUp!.map(text)}
+              {contentUnderOption?.[option.value]}
             </div>
           ))}
       </div>
