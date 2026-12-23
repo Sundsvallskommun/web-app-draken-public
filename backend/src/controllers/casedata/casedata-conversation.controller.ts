@@ -6,7 +6,6 @@ import { OpenAPI } from 'routing-controllers-openapi';
 
 import { apiServiceName } from '@/config/api-config';
 import { Conversation, ConversationType, PageMessage } from '@/data-contracts/case-data/data-contracts';
-import { PortalPersonData } from '@/data-contracts/employee/data-contracts';
 import { fileUploadOptions } from '@/utils/fileUploadOptions';
 import { apiURL } from '@/utils/util';
 
@@ -70,25 +69,27 @@ export class CaseDataConversationController {
           viewed = 'true';
         }
 
+        const resolveSender = (url: string) =>
+          this.apiService
+            .get<any>({ url }, req.user)
+            .then(res => [res.data.givenname, res.data.lastname])
+            .catch(() => [msg?.createdBy?.value ?? '', msg?.createdBy?.value ? ' ' : '']);
+
         if (msg?.createdBy?.type === 'adAccount') {
           if (msg?.createdBy?.value === req.user.username) {
             firstName = req.user.firstName;
             lastName = req.user.lastName;
             direction = 'OUTBOUND';
           } else {
-            const adAccountUrl = `${this.EMPLOYEE_SERVICE}/${municipalityId}/portalpersondata/PERSONAL/${msg?.createdBy?.value}`;
-            const res = await this.apiService.get<PortalPersonData>({ url: adAccountUrl }, req.user);
-            firstName = res.data.givenname;
-            lastName = res.data.lastname;
+            const url = `${this.EMPLOYEE_SERVICE}/${municipalityId}/portalpersondata/PERSONAL/${msg?.createdBy?.value}`;
+            [firstName, lastName] = await resolveSender(url);
             direction = 'INBOUND';
           }
         }
 
         if (msg?.createdBy?.type === 'partyId') {
-          const adAccountUrl = `${this.CITIZEN_SERVICE}/${municipalityId}/${msg?.createdBy?.value}`;
-          const res = await this.apiService.get<any>({ url: adAccountUrl }, req.user);
-          firstName = res.data.givenname;
-          lastName = res.data.lastname;
+          const url = `${this.CITIZEN_SERVICE}/${municipalityId}/${msg?.createdBy?.value}`;
+          [firstName, lastName] = await resolveSender(url);
           direction = 'INBOUND';
         }
 
